@@ -272,39 +272,24 @@ private fun MiniApp(app: AppInfo, m: Int, interactive: Boolean) {
     val launchPkg = LocalLaunchPkg.current
     val landing = LocalLanding.current
     val dens = LocalDensity.current
-    val launchWaveFn = LocalLaunchWave.current
     var rect by remember { mutableStateOf<Rect?>(null) }
     val src = remember { MutableInteractionSource() }
-    val launching = launchPkg(app.pkg, rect)
-    val waveScale = if (launching) 1f else launchNeighborScale(rect, launchWaveFn(), dens.density)
-    val launchImpulse = remember { Animatable(0f) }
-    val popDur = (220f * 100f / prefs.animSpeed.coerceIn(25, 300)).toInt().coerceAtLeast(80)
-    LaunchedEffect(launching) {
-        if (launching) {
-            launchImpulse.snapTo(0f)
-            launchImpulse.animateTo(1f, tween(popDur, easing = PixelEmphasized))
-        } else launchImpulse.snapTo(0f)
-    }
     Box(
         Modifier.size(m.dp)
             .onGloballyPositioned { rect = it.boundsInWindow() }
             .graphicsLayer {
-                var k = waveScale
+                var k = 1f
                 var ty = 0f
                 val p = landing()
                 if (p < 0.9995f) {
                     val row = ((rect?.top ?: 0f) / (dens.density * 82f)).roundToInt()
                     ty = landingOffsetYPx(p, row, dens.density)
-                    k *= landingScale(p, row)
-                }
-                if (launching) {
-                    val ip = launchImpulse.value.coerceIn(0f, 1f)
-                    k *= 1f + 0.15f * ip
-                    ty = -12f * dens.density * ip
+                    k = landingScale(p, row)
                 }
                 translationY = ty
                 scaleX = k
                 scaleY = k
+                if (launchPkg(app.pkg, rect)) alpha = 0f
             }
             .then(
                 if (interactive) Modifier.clickable(interactionSource = src, indication = null) { open(app, rect) }
@@ -399,14 +384,12 @@ fun FolderView(
     val on = folderOn(s.secondaryContainer, s.onSecondaryContainer)
     val landing = LocalLanding.current
     val dens = LocalDensity.current
-    val launchWaveFn = LocalLaunchWave.current
     var rect by remember { mutableStateOf<Rect?>(null) }
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         if (pressed && interactive) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = 300f), label = "folderPress"
     )
-    val waveScale = launchNeighborScale(rect, launchWaveFn(), dens.density)
     val click = if (interactive) Modifier.clickable(interactionSource = src, indication = null, onClick = onOpen) else Modifier
     val big = item.w > 1 || item.h > 1
 
@@ -424,13 +407,13 @@ fun FolderView(
         Modifier.fillMaxSize()
             .onGloballyPositioned { rect = it.boundsInWindow() }
             .graphicsLayer {
-                var k = waveScale
+                var k = 1f
                 var ty = 0f
                 val p = landing()
                 if (p < 0.9995f) {
                     val row = ((rect?.top ?: 0f) / (dens.density * 82f)).roundToInt()
                     ty = landingOffsetYPx(p, row, dens.density)
-                    k *= landingScale(p, row)
+                    k = landingScale(p, row)
                 }
                 translationY = ty
                 rotationZ = landingRotationZ(p)

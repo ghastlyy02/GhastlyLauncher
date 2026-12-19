@@ -1,9 +1,7 @@
 package com.kyy.launcher
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,30 +92,18 @@ fun AppTileItem(app: AppInfo, labels: Boolean, iconSize: Int, hidden: Boolean, i
     val launchPkg = LocalLaunchPkg.current
     val landing = LocalLanding.current
     val dens = LocalDensity.current
-    val launchWaveFn = LocalLaunchWave.current
     var rect by remember { mutableStateOf<Rect?>(null) }
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        if (pressed && interactive) 0.92f else 1f, spring(dampingRatio = 0.55f, stiffness = 300f), label = "tilePress"
+        if (pressed && interactive) 0.90f else 1f, spring(dampingRatio = 0.62f, stiffness = 320f), label = "tilePress"
     )
-    val launching = launchPkg(app.pkg, rect)
-    val waveScale = if (launching) 1f else launchNeighborScale(rect, launchWaveFn(), dens.density)
-    // Нажатая плитка мягко приподнимается вверх (-12.dp) и увеличивается (1.15x) на Pixel Emphasized Decelerate
-    val launchImpulse = remember { Animatable(0f) }
-    val popDur = (220f * 100f / prefs.animSpeed.coerceIn(25, 300)).toInt().coerceAtLeast(80)
-    LaunchedEffect(launching) {
-        if (launching) {
-            launchImpulse.snapTo(0f)
-            launchImpulse.animateTo(1f, tween(popDur, easing = PixelEmphasized))
-        } else launchImpulse.snapTo(0f)
-    }
     AppTile(
         app, labels, iconSize,
         Modifier.fillMaxSize().padding(4.dp)
             .onGloballyPositioned { rect = it.boundsInWindow() }
             .graphicsLayer {
-                var k = pressScale * waveScale
+                var k = pressScale
                 var ty = 0f
                 val p = landing()
                 if (p < 0.9995f) {
@@ -127,15 +112,10 @@ fun AppTileItem(app: AppInfo, labels: Boolean, iconSize: Int, hidden: Boolean, i
                     rotationZ = landingRotationZ(p)
                     k *= landingScale(p, row)
                 }
-                if (launching) {
-                    val ip = launchImpulse.value.coerceIn(0f, 1f)
-                    k *= 1f + 0.15f * ip
-                    ty = -12f * dens.density * ip
-                }
                 translationY = ty
                 scaleX = k
                 scaleY = k
-                if (hidden) alpha = 0f
+                if (hidden || launchPkg(app.pkg, rect)) alpha = 0f
             }
             .then(
                 if (interactive) Modifier.clickable(interactionSource = src, indication = null) { open(app, rect) }
