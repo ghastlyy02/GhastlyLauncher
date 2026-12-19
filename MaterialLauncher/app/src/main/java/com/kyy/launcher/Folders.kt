@@ -278,7 +278,7 @@ private fun MiniApp(app: AppInfo, m: Int, interactive: Boolean) {
     val launching = launchPkg(app.pkg, rect)
     val waveScale = if (launching) 1f else launchNeighborScale(rect, launchWaveFn(), dens.density)
     val launchImpulse = remember { Animatable(0f) }
-    val popDur = (260f * 100f / prefs.animSpeed.coerceIn(25, 300)).toInt().coerceAtLeast(80)
+    val popDur = (220f * 100f / prefs.animSpeed.coerceIn(25, 300)).toInt().coerceAtLeast(80)
     LaunchedEffect(launching) {
         if (launching) {
             launchImpulse.snapTo(0f)
@@ -299,8 +299,8 @@ private fun MiniApp(app: AppInfo, m: Int, interactive: Boolean) {
                 }
                 if (launching) {
                     val ip = launchImpulse.value.coerceIn(0f, 1f)
-                    k *= 1f + 0.12f * ip
-                    ty = -8f * dens.density * ip
+                    k *= 1f + 0.15f * ip
+                    ty = -12f * dens.density * ip
                 }
                 translationY = ty
                 scaleX = k
