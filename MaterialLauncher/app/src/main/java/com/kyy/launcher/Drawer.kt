@@ -151,7 +151,7 @@ fun Drawer(
                                         scope.launch {
                                             closeSettle.snapTo(closeDrag)
                                             closeDrag = 0f
-                                            closeSettle.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 300f))
+                                            closeSettle.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 250f))
                                         }
                                     }
                                 },
@@ -159,7 +159,7 @@ fun Drawer(
                                     scope.launch {
                                         closeSettle.snapTo(closeDrag)
                                         closeDrag = 0f
-                                        closeSettle.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 300f))
+                                        closeSettle.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 250f))
                                     }
                                 }
                             ) { change, dy ->

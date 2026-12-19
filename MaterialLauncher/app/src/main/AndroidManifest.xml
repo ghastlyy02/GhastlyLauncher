@@ -64,6 +64,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
+            android:enableOnBackInvokedCallback="false"
             android:excludeFromRecents="false"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Launcher">

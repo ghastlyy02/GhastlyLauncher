@@ -41,9 +41,11 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -146,6 +148,11 @@ class MainActivity : ComponentActivity() {
         }
         host = AppWidgetHost(this, 1024)
         wm = AppWidgetManager.getInstance(this)
+        // Рабочий стол — корневой экран: «Назад» никогда не закрывает лаунчер и не запускает
+        // системный предпросмотр сворачивания. Открытые папки/шторка/меню перехватывают BackHandler сами.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { /* на чистом рабочем столе жест игнорируется */ }
+        })
         widgets.addAll(prefs.widgets.split(",").mapNotNull { it.trim().toIntOrNull() }.distinct())
         loadWidgetPages()
         loadRects()
@@ -218,11 +225,19 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) goHome.intValue++
     }
 
-    /** Запуск приложения (анимацию открытия рисует Home до вызова). */
-    fun startApp(app: AppInfo): Boolean {
+    /** Запуск приложения из координат иконки: системный clip-reveal / scale-up прямо из её прямоугольника. */
+    fun startApp(app: AppInfo, rect: Rect? = null): Boolean {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(app.cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        val o = ActivityOptions.makeCustomAnimation(this, android.R.anim.fade_in, android.R.anim.fade_out)
+        val decor = window.decorView
+        val o = if (rect != null && rect.width > 1f && rect.height > 1f) {
+            val left = rect.left.roundToInt()
+            val top = rect.top.roundToInt()
+            val w = rect.width.roundToInt().coerceAtLeast(1)
+            val h = rect.height.roundToInt().coerceAtLeast(1)
+            if (Build.VERSION.SDK_INT >= 23) ActivityOptionsCompat.makeClipRevealAnimation(decor, left, top, w, h)
+            else ActivityOptionsCompat.makeScaleUpAnimation(decor, left, top, w, h)
+        } else ActivityOptionsCompat.makeCustomAnimation(this, android.R.anim.fade_in, android.R.anim.fade_out)
         return try { startActivity(i, o.toBundle()); true } catch (_: Exception) { false }
     }
 
@@ -559,31 +574,44 @@ val LocalOpen = staticCompositionLocalOf<(AppInfo, Rect?) -> Unit> { { _, _ -> }
 val LocalOpenTile = staticCompositionLocalOf<(AppInfo, Rect?) -> Unit> { { _, _ -> } }
 /** Прогресс синхронного «приземления» иконок при возврате из приложения: 0 — старт, 1 — покой. */
 val LocalLanding = staticCompositionLocalOf<() -> Float> { { 1f } }
-/** Прячет иконку на время анимации запуска: только ту, на которую нажали (то же приложение в доке / на экране остаётся на месте). */
+/** Прячет/подсвечивает иконку на время запуска: только ту, на которую нажали (то же приложение в доке / на экране остаётся на месте). */
 val LocalLaunchPkg = staticCompositionLocalOf<(String, Rect?) -> Boolean> { { _, _ -> false } }
+/** Волна лёгкого отталкивания соседних иконок от точки запуска: origin + прогресс 0..1. */
+class LaunchWave(val origin: Rect, val progress: Float)
+val LocalLaunchWave = staticCompositionLocalOf<() -> LaunchWave?> { { null } }
 
-// Единая пружина возврата: рабочий стол и все иконки приземляются синхронно, без таймеров и задержек.
-const val LANDING_DAMPING = 0.56f
-const val LANDING_STIFFNESS = 260f
+// Официальная кривая Google Pixel Emphasized Decelerate для «выезда» приложения из иконки.
+val PixelEmphasized = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+
+// Единая сочная пружина возврата Google Pixel: рабочий стол и все иконки приземляются синхронно.
+const val LANDING_DAMPING = 0.62f
+const val LANDING_STIFFNESS = 220f
 
 fun landingOffsetYPx(p: Float, row: Int, density: Float): Float {
     val q = p.coerceIn(0f, 1f)
-    val lift = -14f * p
-    val wave = sin(PI.toFloat() * q * 2f - row * 0.62f) * 2.2f * sin(PI.toFloat() * q).coerceAtLeast(0f)
-    return (lift + wave) * density
+    // воздушное синхронное приземление: -10.dp -> 0.dp, без запоздалых волн и перекосов
+    return -10f * (1f - q) * density
 }
 
-fun landingRotationZ(p: Float): Float {
-    val q = p.coerceIn(0f, 1f)
-    return if (q < 0.42f) 2.5f - 3.7f * (q / 0.42f)
-    else -1.2f + 1.2f * ((q - 0.42f) / 0.58f)
-}
+fun landingRotationZ(p: Float): Float = 0f
 
 fun landingScale(p: Float, row: Int): Float {
     val q = p.coerceIn(0f, 1f)
-    val base = 0.88f + 0.12f * p
-    val pop = sin(PI.toFloat() * q) * 0.06f * (1f - (row % 4) * 0.12f).coerceAtLeast(0.3f)
-    return base + pop
+    return 0.94f + 0.06f * q
+}
+
+/** Лёгкая волна отталкивания соседних иконок при запуске приложения (1 -> 0.96 -> 1). */
+fun launchNeighborScale(self: Rect?, wave: LaunchWave?, density: Float): Float {
+    if (self == null || wave == null) return 1f
+    val dx = self.center.x - wave.origin.center.x
+    val dy = self.center.y - wave.origin.center.y
+    val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+    if (dist < 1f) return 1f   // сама нажатая иконка играет свой импульс
+    val radius = 190f * density
+    val prox = (1f - dist / radius).coerceIn(0f, 1f)
+    if (prox <= 0f) return 1f
+    val dip = sin(PI.toFloat() * wave.progress.coerceIn(0f, 1f))
+    return 1f - 0.04f * prox * prox * dip
 }
 
 fun screenCornerPx(a: Activity): Float {
@@ -625,11 +653,17 @@ fun Home(a: MainActivity) {
     var diy by remember { mutableStateOf(false) }   // DIY: иконки можно ставить куда угодно, не по сетке
     var openFolder by remember { mutableStateOf<String?>(null) }   // id открытой папки
     val launches = remember { mutableStateListOf<Launch>() }
+    val launchingNow = launches.any { !it.reverse }
     val seqCounter = remember { intArrayOf(0) }
     // Синхронное приземление иконок при возврате из приложения (0 — старт, 1 — покой)
     val landing = remember { Animatable(1f) }
-    // Прервать запуск: рисуем закрытие от текущего кадра, приложение не запускаем (или, если уже
-    // запущено, просим систему вернуть домой).
+    // Глубина рабочего стола при запуске приложения: 0 — обычный, 1 — scale 0.91 / -14.dp / alpha 0.65
+    val homeDepth = remember { Animatable(0f) }
+    // Волна отталкивания соседей при запуске приложения (0 -> 1, гаснет сама)
+    val launchWave = remember { Animatable(0f) }
+    // Защита от повторных тапов: строго один запуск за 450 мс, без перезапуска анимации
+    var isLaunching by remember { mutableStateOf(false) }
+    // Прервать запуск: просим систему вернуть домой и сбрасываем флаг, приземление запустит ON_RESUME
     val abort: (Boolean) -> Unit = { sendHome ->
         launches.toList().forEach { l ->
             if (!l.reverse) {
@@ -637,6 +671,13 @@ fun Home(a: MainActivity) {
                 l.reverse = true
                 if (sendHome && l.started && a.stops.intValue == l.stopsAt) a.goHomeNow()
             }
+        }
+        isLaunching = false
+    }
+    LaunchedEffect(isLaunching) {
+        if (isLaunching) {
+            delay(450)
+            isLaunching = false
         }
     }
     // Маски иконок считаем заранее в фоне, чтобы шторка и перекраска открывались без задержки
@@ -654,7 +695,7 @@ fun Home(a: MainActivity) {
             try { a.window.decorView.windowToken?.let { zoomMethod?.invoke(wm, it, v) } } catch (_: Throwable) {}
         }
         try {
-            snapshotFlow { launches.maxOfOrNull { it.p.value } ?: 0f }.collect { m -> zoom(0.4f * m.coerceIn(0f, 1f)) }
+            snapshotFlow { if (launches.any { !it.reverse }) 1f else 0f }.collect { m -> zoom(0.4f * m.coerceIn(0f, 1f)) }
         } finally {
             zoom(0f)
         }
@@ -678,25 +719,30 @@ fun Home(a: MainActivity) {
             if (l.page >= 0 && (l.page != a.homePage.intValue || a.pageScrolling.value)) launches.remove(l)
         }
     }
-    // вернулись из приложения — в тот же кадр запускаем синхронное приземление рабочего стола и всех иконок
+    // вернулись из приложения — в первый же кадр ON_RESUME запускаем единую пружину приземления
     LaunchedEffect(a.resume.intValue) {
         var returned = false
         launches.toList().forEach {
             if (it.started && a.stops.intValue > it.stopsAt) {
-                // из «окон» на рабочий стол — без анимации (иначе рывок), из приложения — с анимацией закрытия
-                if (a.viaRecents) { it.p.snapTo(0f); launches.remove(it) } else { it.reverse = true; returned = true }
+                // из «окон» на рабочий стол — без анимации (иначе рывок), из приложения — синхронное приземление
+                it.reverse = true
+                launches.remove(it)
+                if (!a.viaRecents) returned = true
             }
         }
+        isLaunching = false
         if (returned && prefs.animsEnabled) {
+            // возврат всегда стартует с верхней точки глубины (scale 0.91 / -14.dp / alpha 0.65)
+            // и за первый же кадр плавно опускает рабочий стол и все иконки на пружине 0.62 / 220
+            homeDepth.snapTo(1f)
             landing.snapTo(0f)
             landing.animateTo(1f, spring(dampingRatio = LANDING_DAMPING, stiffness = LANDING_STIFFNESS))
         }
     }
     // режим правки с минусиками есть только в Liquid Glass
     LaunchedEffect(glassUi()) { if (!glassUi()) { EditMode.on = false; customize = false; editMenu = false } }
-    BackHandler(drawer || popup != null || picker || wallpapers || diy || EditMode.on || customize || editMenu || homeMenu != null || openFolder != null || launches.isNotEmpty() || a.editWidget.intValue != NO_WIDGET) {
-        if (launches.isNotEmpty()) abort(true)
-        else if (openFolder != null) openFolder = null
+    BackHandler(drawer || popup != null || picker || wallpapers || diy || EditMode.on || customize || editMenu || homeMenu != null || openFolder != null || a.editWidget.intValue != NO_WIDGET) {
+        if (openFolder != null) openFolder = null
         else if (a.editWidget.intValue != NO_WIDGET) { a.editWidget.intValue = NO_WIDGET; a.saveRects() }
         else if (editMenu) editMenu = false
         else if (homeMenu != null) homeMenu = null
@@ -749,27 +795,22 @@ fun Home(a: MainActivity) {
 
     editing?.let { AppEditDialog(a, it) { editing = null } }
 
-    val openImpl: (AppInfo, Rect?, Boolean) -> Unit = { app, r, tile ->
-        // То же приложение в доке и на главном экране — это разные иконки: «туда-сюда» только для той же самой иконки (по месту),
-        // иначе после быстрого закрытия анимация продолжала бы открываться из прошлого места.
-        val ex = launches.lastOrNull {
-            it.app.pkg == app.pkg && (r == null || (
-                abs(it.rect.center.x - r.center.x) < minOf(it.rect.width, it.rect.height) * 0.4f &&
-                abs(it.rect.center.y - r.center.y) < minOf(it.rect.width, it.rect.height) * 0.4f))
-        }
-        if (ex != null && !ex.started) {
-            // повторное нажатие на ту же иконку, пока приложение ещё не запущено: «туда-сюда»
-            if (ex.reverse) { ex.aborted = false; ex.t0 = SystemClock.uptimeMillis(); ex.reverse = false }
-            else { ex.aborted = true; ex.reverse = true }
-        } else if (prefs.animsEnabled && prefs.openAnim && r != null) {
-            // новое нажатие: ещё не запущенные приложения отменяем (их анимация играет назад параллельно), откроется только последнее
-            launches.forEach { if (!it.started && !it.reverse) { it.aborted = true; it.reverse = true } }
+    val openImpl: (AppInfo, Rect?, Boolean) -> Unit = launch@{ app, r, tile ->
+        // Строго один запуск за 450 мс: повторный тап не перезапускает анимацию и не открывает второе окно
+        if (isLaunching) return@launch
+        isLaunching = true
+        if (prefs.animsEnabled && prefs.openAnim && r != null) {
             val pb = a.pagerBounds
             val onPage = !drawer && pb != null && pb.contains(r.center)
             val inFolder = openFolder != null
-            launches.add(Launch(app, r, a.stops.intValue, seqCounter[0]++, drawer, if (onPage && !inFolder) a.homePage.intValue else -1, tile, inFolder))
+            // новое нажатие: старые незавершённые запуски сбрасываем, чтобы не копились скрытые иконки
+            launches.clear()
+            val l = Launch(app, r, a.stops.intValue, seqCounter[0]++, drawer, if (onPage && !inFolder) a.homePage.intValue else -1, tile, inFolder)
+            l.started = true
+            launches.add(l)
+            if (!a.startApp(app, r)) { launches.remove(l); isLaunching = false }
         } else {
-            a.startApp(app)
+            if (!a.startApp(app, r)) isLaunching = false
         }
     }
     val open: (AppInfo, Rect?) -> Unit = { app, r -> openImpl(app, r, false) }
@@ -786,12 +827,31 @@ fun Home(a: MainActivity) {
         }
     }
 
-    // Google Pixel: при запуске приложения рабочий стол мягко уходит в глубину (1 -> 0.92)
-    // и слегка гаснет; при возврате пружинно всплывает на место той же пружиной, что и иконки.
-    val homeDepth by animateFloatAsState(
-        if (launches.any { !it.reverse }) 1f else 0f,
-        spring(dampingRatio = LANDING_DAMPING, stiffness = LANDING_STIFFNESS),
-        label = "homeDepth"
+    // Google Pixel: при запуске рабочий стол плавно приподнимается (-14.dp), масштабно уходит в глубину
+    // (1 -> 0.91, alpha 1 -> 0.65, RoundedCornerShape(32.dp)) на Emphasized Decelerate; при возврате
+    // опускается обратно на пружине 0.62 / 220 синхронно с приземлением всех иконок.
+    LaunchedEffect(launchingNow) {
+        if (launchingNow) {
+            homeDepth.animateTo(1f, tween((320 / animSp).toInt().coerceAtLeast(90), easing = PixelEmphasized))
+        } else {
+            homeDepth.animateTo(0f, spring(dampingRatio = LANDING_DAMPING, stiffness = LANDING_STIFFNESS))
+        }
+    }
+    LaunchedEffect(launchingNow) {
+        if (launchingNow) {
+            launchWave.snapTo(0f)
+            launchWave.animateTo(1f, tween((420 / animSp).toInt().coerceAtLeast(90), easing = PixelEmphasized))
+        } else {
+            launchWave.snapTo(0f)
+        }
+    }
+
+    // Мягкое масштабирование и подъём рабочего стола под открытым меню приложений / папкой
+    // (scale 1 -> 0.94, translationY -8.dp, живая пружина 0.68 / 250)
+    val layersScale by animateFloatAsState(
+        if (drawer || openFolder != null) 0.94f else 1f,
+        spring(dampingRatio = 0.68f, stiffness = 250f),
+        label = "layersScale"
     )
 
     CompositionLocalProvider(
@@ -799,9 +859,13 @@ fun Home(a: MainActivity) {
         LocalOpen provides open, LocalOpenTile provides openTile, LocalLanding provides { landing.value },
         LocalLaunchPkg provides { pkg, r ->
             r != null && launches.any {
+                if (it.reverse) return@any false
                 val tol = minOf(it.rect.width, it.rect.height) * 0.4f
                 it.app.pkg == pkg && abs(it.rect.center.x - r.center.x) < tol && abs(it.rect.center.y - r.center.y) < tol
             }
+        },
+        LocalLaunchWave provides {
+            launches.firstOrNull { !it.reverse }?.let { LaunchWave(it.rect, launchWave.value) }
         }
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -809,10 +873,9 @@ fun Home(a: MainActivity) {
           Box(
             Modifier.fillMaxSize().graphicsLayer {
                 var zoomSc = 1f
+                val dep = homeDepth.value.coerceIn(0f, 1f)
                 if (blurOn || oneZoom) {
-                    var m = 0f
-                    for (ln in launches) m = maxOf(m, ln.p.value)
-                    m = m.coerceIn(0f, 1f)
+                    val m = dep
                     if (blurOn) {
                         val r = 26f * density * m
                         if (r > 0.5f) renderEffect = BlurEffect(r, r, TileMode.Clamp)
@@ -822,13 +885,25 @@ fun Home(a: MainActivity) {
                         zoomSc = 1f + 0.035f * m
                     }
                 }
-                val dep = homeDepth.coerceIn(0f, 1f)
-                val sc = zoomSc * (1f - 0.08f * dep)
+                val sc = zoomSc * (1f - 0.09f * dep) * layersScale
                 if (abs(sc - 1f) > 0.0005f) {
                     scaleX = sc
                     scaleY = sc
                 }
-                if (dep > 0.001f) alpha = 1f - 0.16f * dep
+                val lift = -14f * density * dep
+                val drawerLift = -8f * density * ((1f - layersScale) / 0.06f).coerceIn(0f, 1f)
+                translationY = lift + drawerLift
+                if (dep > 0.001f) {
+                    alpha = 1f - 0.35f * dep
+                    shape = RoundedCornerShape(32.dp)
+                    clip = true
+                } else if (layersScale < 0.999f) {
+                    shape = RoundedCornerShape(28.dp)
+                    clip = true
+                } else {
+                    clip = false
+                    alpha = 1f
+                }
             }
           ) {
             Column(
@@ -858,11 +933,11 @@ fun Home(a: MainActivity) {
             AnimatedVisibility(
                 drawer,
                 enter = if (prefs.animsEnabled)
-                    slideInVertically(tween((340 / animSp).toInt().coerceAtLeast(90), easing = Motion.EmphasizedDecelerate)) { it } +
+                    slideInVertically(spring(dampingRatio = 0.68f, stiffness = 250f)) { it } +
                         fadeIn(tween((200 / animSp).toInt().coerceAtLeast(60)))
                 else EnterTransition.None,
                 exit = if (prefs.animsEnabled)
-                    slideOutVertically(tween((260 / animSp).toInt().coerceAtLeast(80), easing = Motion.EmphasizedAccelerate)) { it } +
+                    slideOutVertically(spring(dampingRatio = 0.68f, stiffness = 250f)) { it } +
                         fadeOut(tween((200 / animSp).toInt().coerceAtLeast(60)))
                 else ExitTransition.None
             ) {
@@ -920,8 +995,6 @@ fun Home(a: MainActivity) {
             ) { WallpaperMenu(a) { wallpapers = false } }
 
           }
-            launches.toList().forEach { l -> key(l) { LaunchOverlay(l, launches, a) { launches.remove(l) } } }
-
             // первый запуск: приветствие
             AnimatedVisibility(
                 !prefs.welcomeDone,
@@ -1202,6 +1275,18 @@ fun AppItem(
     DisposableEffect(app.pkg, drag) { onDispose { drag?.rects?.remove(app.pkg) } }
     val dens = LocalDensity.current
     val sw = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
+    val launchWaveFn = LocalLaunchWave.current
+    val launchRect = iconRect(rect, size, dens)
+    val launching = launchPkg(app.pkg, launchRect)
+    // Pixel Emphasized Decelerate: нажатая иконка приподнимается вверх и вытягивается перед запуском
+    val launchImpulse = remember { Animatable(0f) }
+    val popDur = (260f * 100f / prefs.animSpeed.coerceIn(25, 300)).toInt().coerceAtLeast(80)
+    LaunchedEffect(launching) {
+        if (launching) {
+            launchImpulse.snapTo(0f)
+            launchImpulse.animateTo(1f, tween(popDur, easing = PixelEmphasized))
+        } else launchImpulse.snapTo(0f)
+    }
     Box(modifier) {
         Column(
             Modifier.fillMaxWidth()
@@ -1210,15 +1295,18 @@ fun AppItem(
                 .graphicsLayer {
                     // Синхронное приземление иконки вместе с рабочим столом при возврате из приложения
                     val p = landing()
+                    var ty = 0f
+                    var sc = 1f
                     if (p < 0.9995f) {
                         val row = ((rect?.top ?: 0f) / (dens.density * 82f)).roundToInt()
-                        translationY = landingOffsetYPx(p, row, dens.density)
-                        rotationZ = landingRotationZ(p)
-                        val sc = landingScale(p, row)
-                        scaleX = sc
-                        scaleY = sc
+                        ty = landingOffsetYPx(p, row, dens.density)
+                        sc = landingScale(p, row)
                     }
-                    if (hidden) alpha = 0f
+                    translationY = ty
+                    rotationZ = landingRotationZ(p)
+                    scaleX = sc
+                    scaleY = sc
+                    alpha = if (hidden) 0f else 1f
                 }
                 .then(
                     if (managed) Modifier.clickable(interactionSource = src, indication = null) {
@@ -1295,10 +1383,20 @@ fun AppItem(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(Modifier.graphicsLayer {
-                alpha = if (launchPkg(app.pkg, iconRect(rect, size, dens))) 0f else 1f
+                val wave = launchWaveFn()
+                val waveSc = if (launching) 1f else launchNeighborScale(launchRect, wave, dens.density)
+                var sc = pressScale.value * waveSc
+                if (launching) {
+                    val ip = launchImpulse.value.coerceIn(0f, 1f)
+                    sc *= 1f + 0.12f * ip
+                    translationY = -8f * dens.density * ip
+                } else {
+                    translationY = 0f
+                }
                 rotationZ = 0f
-                scaleX = pressScale.value
-                scaleY = pressScale.value
+                scaleX = sc
+                scaleY = sc
+                alpha = if (hidden) 0f else 1f
             }) {
                 AppIcon(app, size.dp)
             }
