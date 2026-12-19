@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- свайп вниз по рабочему столу мгновенно раскрывает системную шторку уведомлений -->
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <!-- без этого разрешения Android 9+ молча игнорирует запрос на удаление приложения -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 

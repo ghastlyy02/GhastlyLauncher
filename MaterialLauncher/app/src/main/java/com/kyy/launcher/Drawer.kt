@@ -1,6 +1,8 @@
 package com.kyy.launcher
 
 import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,13 +135,38 @@ fun Drawer(
         Box(Modifier.fillMaxSize().systemBarsPadding().imePadding().onGloballyPositioned { drag.origin = it.positionInWindow() }) {
             Column(Modifier.fillMaxSize()) {
                 var closeDrag by remember { mutableFloatStateOf(0f) }
+                val closeSettle = remember { Animatable(0f) }
                 Column(
-                    Modifier.pointerInput(Unit) {
-                        detectVerticalDragGestures(onDragEnd = { closeDrag = 0f }, onDragCancel = { closeDrag = 0f }) { _, dy ->
-                            closeDrag += dy
-                            if (closeDrag > 150f) { closeDrag = 0f; onClose() }
+                    Modifier
+                        .graphicsLayer { translationY = closeDrag + closeSettle.value }
+                        .pointerInput(Unit) {
+                            val threshold = 110f * density
+                            detectVerticalDragGestures(
+                                onDragStart = { scope.launch { closeSettle.snapTo(0f) } },
+                                onDragEnd = {
+                                    if (closeDrag > threshold) {
+                                        closeDrag = 0f
+                                        onClose()
+                                    } else {
+                                        scope.launch {
+                                            closeSettle.snapTo(closeDrag)
+                                            closeDrag = 0f
+                                            closeSettle.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 300f))
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        closeSettle.snapTo(closeDrag)
+                                        closeDrag = 0f
+                                        closeSettle.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 300f))
+                                    }
+                                }
+                            ) { change, dy ->
+                                change.consume()
+                                closeDrag = (closeDrag + dy).coerceAtLeast(0f)
+                            }
                         }
-                    }
                 ) {
                     Box(
                         Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp)

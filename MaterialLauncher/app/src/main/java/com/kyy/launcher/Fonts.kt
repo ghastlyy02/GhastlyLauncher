@@ -110,35 +110,3 @@ object SysFonts {
     }
 }
 
-/** Шрифт часов на экране блокировки. family == null — взять шрифт приложения. kind: text / outline (контур) / dots (точки). */
-class ClockFont(val id: String, val label: String, val family: FontFamily?, val kind: String = "text")
-
-/** Двенадцать непохожих друг на друга стилей часов (как на Pixel) плюс свои TTF/OTF из CustomFonts. */
-object LockClockFonts {
-    private fun tf(name: String, style: Int = Typeface.NORMAL): FontFamily? =
-        try { FontFamily(Typeface.create(name, style)) } catch (e: Throwable) { null }
-
-    val presets: List<ClockFont> by lazy {
-        listOf(
-            ClockFont("theme", "Жирный", null),
-            ClockFont("thin", "Тонкий", tf("sans-serif-thin")),
-            ClockFont("outline", "Контур", tf("sans-serif-black"), "outline"),
-            ClockFont("dots", "Точки", null, "dots"),
-            ClockFont("serif", "С засечками", tf("serif")),
-            ClockFont("serifbold", "Засечки жирные", tf("serif", Typeface.BOLD)),
-            ClockFont("condensed", "Узкий", tf("sans-serif-condensed", Typeface.BOLD)),
-            ClockFont("rounded", "Скруглённый", tf("sans-serif-rounded") ?: tf("sans-serif-black")),
-            ClockFont("mono", "Моно", tf("monospace", Typeface.BOLD)),
-            ClockFont("casual", "Casual", tf("casual")),
-            ClockFont("cursive", "Рукописный", tf("cursive"))
-        )
-    }
-
-    fun resolve(id: String): ClockFont {
-        if (id.startsWith(CustomFonts.PREFIX)) {
-            val file = id.removePrefix(CustomFonts.PREFIX)
-            CustomFonts.family(file)?.let { return ClockFont(id, CustomFonts.label(file), it) }
-        }
-        return presets.firstOrNull { it.id == id } ?: presets.first()
-    }
-}

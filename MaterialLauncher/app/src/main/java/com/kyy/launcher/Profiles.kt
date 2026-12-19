@@ -6,13 +6,13 @@ import org.json.JSONObject
 
 /**
  * Снимки настроек: экспорт и импорт файлом и именованные профили («Работа», «Дом», «Ночь»).
- * В снимок попадают все настройки лаунчера (цвета, шрифты, иконки, раскладка, папки, док, экран блокировки).
+ * В снимок попадают все настройки лаунчера (цвета, шрифты, иконки, раскладка, папки, док).
  */
 object SettingsIO {
     private const val FILE_APP = "SkyLauncher"
 
     /** Привязано к конкретному телефону: при переносе файлом остаётся как было (id виджетов, разрешения, приветствие). */
-    private val DEVICE = setOf("widgets", "widgetRects", "widgetPages", "qsbId", "qsbAsked", "welcomeDone", "lockFpImage", "clockShapes")
+    private val DEVICE = setOf("widgets", "widgetRects", "widgetPages", "qsbId", "qsbAsked", "welcomeDone", "clockShapes")
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
@@ -34,8 +34,8 @@ object SettingsIO {
     fun isValid(j: JSONObject) = j.optString("app") == FILE_APP && j.optJSONObject("prefs") != null
 
     /**
-     * Заменить настройки снимком. transfer = true — снимок пришёл с другого телефона (файл): виджеты, свои шрифты
-     * и картинка отпечатка не переносятся. Возвращает false, если снимок не подошёл.
+     * Заменить настройки снимком. transfer = true — снимок пришёл с другого телефона (файл): виджеты и свои шрифты
+     * не переносятся. Возвращает false, если снимок не подошёл.
      */
     fun apply(ctx: Context, snap: JSONObject, transfer: Boolean): Boolean {
         if (!isValid(snap)) return false

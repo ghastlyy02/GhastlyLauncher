@@ -29,10 +29,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 /** Средний цвет по краю картинки иконки (прозрачные пиксели не считаем): им заливается растянутая плитка. */
 private fun edgeColor(bmp: ImageBitmap): Color? = runCatching {
@@ -88,13 +90,13 @@ fun AppTile(app: AppInfo, labels: Boolean, iconSize: Int, modifier: Modifier = M
 fun AppTileItem(app: AppInfo, labels: Boolean, iconSize: Int, hidden: Boolean, interactive: Boolean) {
     val open = LocalOpenTile.current
     val launchPkg = LocalLaunchPkg.current
-    val unlock = LocalUnlock.current
-    val sw = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
+    val landing = LocalLanding.current
+    val dens = LocalDensity.current
     var rect by remember { mutableStateOf<Rect?>(null) }
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        if (pressed && interactive) 0.90f else 1f, spring(dampingRatio = 0.62f, stiffness = 320f), label = "tilePress"
+        if (pressed && interactive) 0.92f else 1f, spring(dampingRatio = 0.55f, stiffness = 300f), label = "tilePress"
     )
     AppTile(
         app, labels, iconSize,
@@ -102,12 +104,12 @@ fun AppTileItem(app: AppInfo, labels: Boolean, iconSize: Int, hidden: Boolean, i
             .onGloballyPositioned { rect = it.boundsInWindow() }
             .graphicsLayer {
                 var k = pressScale
-                val u = unlock()
-                if (u != 1f && prefs.unlockStyle == "normal") {
-                    val cx = rect?.center?.x ?: (sw / 2f)
-                    translationX = (cx - sw / 2f) * 1.15f * (1f - u)
-                    k *= (0.5f + 0.5f * u).coerceAtLeast(0f)
-                    alpha = (u * 1.6f).coerceIn(0f, 1f)
+                val p = landing()
+                if (p < 0.9995f) {
+                    val row = ((rect?.top ?: 0f) / (dens.density * 82f)).roundToInt()
+                    translationY = landingOffsetYPx(p, row, dens.density)
+                    rotationZ = landingRotationZ(p)
+                    k *= landingScale(p, row)
                 }
                 scaleX = k
                 scaleY = k

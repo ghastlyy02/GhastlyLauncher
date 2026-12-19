@@ -19,8 +19,6 @@ class App : Application() {
         prefs.animStyle = "pixel"
         prefs.iconStyle = "default"
         prefs.qsbPlate = "solid"
-        prefs.lockClockStretch = 100
-        if (prefs.lockClockFont == "ios") prefs.lockClockFont = "theme"
         CustomFonts.init(this)
         ctx = applicationContext
         LayoutBackup.init(this)
@@ -117,7 +115,6 @@ class Prefs(ctx: Context) {
     var animsEnabled by StateProp(sp, "animsEnabled", true) // общий выключатель всех анимаций
     var openAnim by StateProp(sp, "openAnim", true)
     var openDelay by StateProp(sp, "openDelay", 1000)       // пауза перед запуском приложения, мс
-    var previewUnlock by StateProp(sp, "previewUnlock", false)
     var animCornerAuto by StateProp(sp, "animCornerAuto", true) // углы окна анимации запуска как у экрана телефона
     var animCorner by StateProp(sp, "animCorner", 32)       // свои углы окна анимации запуска, dp (когда animCornerAuto выключен)
     var animSpeed by StateProp(sp, "animSpeed", 100)        // 50..200 %, скорость пружины Pixel-анимации
@@ -126,8 +123,6 @@ class Prefs(ctx: Context) {
     var animIconZoom by StateProp(sp, "animIconZoom", true)  // One UI: иконки и док слегка увеличиваются при открытии
     var animWallZoom by StateProp(sp, "animWallZoom", true)  // One UI: обои слегка «отъезжают» при открытии (Android 13+)
     var animWarp by StateProp(sp, "animWarp", 60)           // 0..100: насколько окно искривляется при открытии (как в iOS 27), 0 = обычная Pixel-анимация
-    var unlockAnim by StateProp(sp, "unlockAnim", true)
-    var unlockStyle by StateProp(sp, "unlockStyle", "pixel") // pixel/normal
     var dock by StateProp(sp, "dock", "", sync = true)
     var dockInit by StateProp(sp, "dockInit", false, sync = true)
     var home by StateProp(sp, "home", "", sync = true)                    // устаревший список pkg|pkg, только для миграции
@@ -154,28 +149,7 @@ class Prefs(ctx: Context) {
     var folderGlass by StateProp(sp, "folderGlass", false)         // устаревшее: Liquid Glass удалён, только матовые Pixel-папки
     var folderBlur by StateProp(sp, "folderBlur", 60)          // размытие обоев под прозрачной папкой, 0..100 %
     // Liquid Glass папок (шейдер, Android 13+): одна настройка, сила рефракции
-    // свой экран блокировки: показывается после обычной разблокировки
-    var lockEnabled by StateProp(sp, "lockEnabled", false)
-    var lockClockX by StateProp(sp, "lockClockX", 500)       // центр часов, доли ширины экрана в ‰
-    var lockClockY by StateProp(sp, "lockClockY", 230)       // центр часов, доли высоты экрана в ‰
-    var lockClockScale by StateProp(sp, "lockClockScale", 100) // размер часов, 30..300 %
-    var lockClockStyle by StateProp(sp, "lockClockStyle", "stack") // stack (столбиком, как на Pixel) / line
-    var lockDate by StateProp(sp, "lockDate", true)
-    var lockClockStretch by StateProp(sp, "lockClockStretch", 100) // устаревшее растяжение iOS-шрифта; всегда 100
     var drawerOrder by StateProp(sp, "drawerOrder", "")      // свой порядок иконок в меню приложений: pkg|pkg|... (пусто = по алфавиту)
-    var lockClockGap by StateProp(sp, "lockClockGap", 70)    // расстояние между часами и минутами столбиком, 30..110 %
-    var lockClockFont by StateProp(sp, "lockClockFont", "theme") // шрифт часов: theme (как в приложении), id пресета из LockClockFonts или custom:файл
-    var lockFpX by StateProp(sp, "lockFpX", 500)             // центр отпечатка, доли ширины экрана в ‰
-    var lockFpY by StateProp(sp, "lockFpY", 880)             // центр отпечатка, доли высоты экрана в ‰
-    var lockHint by StateProp(sp, "lockHint", true)          // подпись над отпечатком («Коснитесь датчика или проведите вверх»)
-    var lockFpStyle by StateProp(sp, "lockFpStyle", "pixel")   // вид значка отпечатка: pixel / rings / spiral (пока не выбрана своя картинка)
-    var lockWBattery by StateProp(sp, "lockWBattery", false) // виджет «заряд батареи» под датой
-    var lockWAlarm by StateProp(sp, "lockWAlarm", false)     // виджет «ближайший будильник» под датой
-    var lockTorch by StateProp(sp, "lockTorch", false)       // кнопка фонарика в левом нижнем углу
-    var lockCamera by StateProp(sp, "lockCamera", false)     // кнопка камеры в правом нижнем углу
-    var lockFpImage by StateProp(sp, "lockFpImage", "")      // метка своей картинки на отпечатке ("" = стандартный значок)
-    var lockFpFit by StateProp(sp, "lockFpFit", "fill")      // fill — заполнить круг (обрезать), fit — вписать целиком
-    var lockScanMs by StateProp(sp, "lockScanMs", 450)       // сколько «сканируется» отпечаток, мс (визуально)
     var welcomeDone by StateProp(sp, "welcomeDone", false)   // экран приветствия показан
     var widgets by StateProp(sp, "widgets", "")
     var widgetRects by StateProp(sp, "widgetRects", "")      // id:x:y:w:h (dp);...

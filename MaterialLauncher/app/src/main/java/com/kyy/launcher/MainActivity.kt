@@ -2,7 +2,6 @@ package com.kyy.launcher
 
 import android.app.Activity
 import android.app.ActivityOptions
-import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.view.RoundedCorner
@@ -51,6 +50,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -121,17 +121,11 @@ class MainActivity : ComponentActivity() {
     val resume = mutableIntStateOf(0)
     val goHome = mutableIntStateOf(0)
     val stops = mutableIntStateOf(0)
-    val unlockTick = mutableIntStateOf(0)
     /** Текущая страница рабочего стола, идёт ли листание и где на экране лежит область страниц (для привязки анимации запуска к странице). */
     val homePage = mutableIntStateOf(0)
     val pageScrolling = mutableStateOf(false)
     var pagerBounds: Rect? = null
-    /** Экран выключен, пока лаунчер был на виду: рабочий стол заранее спрятан в стартовое состояние анимации. */
-    val unlockArmed = mutableStateOf(false)
-    /** Свой экран блокировки виден (показывается после обычной разблокировки; рабочий стол под ним спрятан). */
-    val lockShown = mutableStateOf(false)
     val appsVersion = mutableIntStateOf(0)
-    private var offWhileHome = false
     val widgets = mutableStateListOf<Int>()
     val rects = mutableStateMapOf<Int, WRect>()
     /** На какой странице рабочего стола стоит виджет (id -> страница). */
@@ -158,12 +152,6 @@ class MainActivity : ComponentActivity() {
         val saved = prefs.qsbId
         qsb.intValue = if (saved != -1 && wm.getAppWidgetInfo(saved) != null) saved else -1
         setContent { LauncherTheme { Home(this) } }
-        val f = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_USER_PRESENT)
-            addAction(Intent.ACTION_SCREEN_ON)
-        }
-        ContextCompat.registerReceiver(this, screenReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
         val pf = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -174,31 +162,9 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(this, pkgReceiver, pf, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    private var lastUnlockAt = 0L
     private var startedAt = 0L
     /** true, если на рабочий стол вернулись из «окон» (недавних): лаунчер был виден, но не активен — анимацию закрытия не рисуем. */
     var viaRecents = false
-    private var userPresentAt = 0L
-
-    private val screenReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) {
-            when (i.action) {
-                Intent.ACTION_SCREEN_OFF ->
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                        offWhileHome = true
-                        lockShown.value = false   // после следующей разблокировки экран блокировки покажется заново
-                        armUnlock()
-                    }
-                Intent.ACTION_SCREEN_ON ->
-                    // без экрана блокировки USER_PRESENT может не прийти — проверяем сами
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) tryUnlock()
-                Intent.ACTION_USER_PRESENT ->
-                    // разблокировали: лаунчер уже на виду — играем сразу, иначе дождёмся onResume / фокуса окна
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) playUnlock()
-                    else userPresentAt = SystemClock.elapsedRealtime()
-            }
-        }
-    }
 
     /** Список приложений обновляем только при установке/удалении, а не при каждом возврате домой. */
     private val pkgReceiver = object : BroadcastReceiver() {
@@ -215,66 +181,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun lockOn() = prefs.lockEnabled && prefs.welcomeDone
-
-    private fun armUnlock() { if ((prefs.animsEnabled && prefs.unlockAnim) || lockOn()) unlockArmed.value = true }
-
-    /** Отпечаток «отсканирован»: прячем экран блокировки и играем разблокировку рабочего стола. */
-    fun dismissLock() {
-        unlockArmed.value = true   // рабочий стол остаётся спрятанным, пока не стартует анимация (без вспышки)
-        lockShown.value = false
-        unlockTick.intValue++
-    }
-
-    private fun playUnlock() {
-        val now = SystemClock.elapsedRealtime()
-        userPresentAt = 0L
-        offWhileHome = false
-        if (now - lastUnlockAt < 1200) { unlockArmed.value = false; return }
-        lastUnlockAt = now
-        if (lockOn()) {
-            // сначала обычная разблокировка, затем наш экран блокировки; рабочий стол откроется по отпечатку
-            lockShown.value = true
-            unlockArmed.value = false
-            return
-        }
-        unlockTick.intValue++
-    }
-
-    /** Все возможные пути к анимации разблокировки: USER_PRESENT, onResume, фокус окна. */
-    fun tryUnlock() {
-        val now = SystemClock.elapsedRealtime()
-        if (userPresentAt != 0L && now - userPresentAt < 3000) { playUnlock(); return }
-        if (!offWhileHome) return
-        val km = getSystemService(KeyguardManager::class.java)
-        val pw = getSystemService(PowerManager::class.java)
-        if (km?.isKeyguardLocked == true || pw?.isInteractive == false) return
-        playUnlock()
-    }
-
-    private var visibleSince = 0L
-
-    /**
-     * Страховка: рабочий стол спрятан (ждём разблокировку), но на деле уже на виду и в фокусе
-     * дольше ~1,5 с — значит сигнал разблокировки не пришёл. Играем анимацию, чтобы не остаться с пустым экраном.
-     */
-    fun unlockWatchdog() {
-        val pw = getSystemService(PowerManager::class.java)
-        val seen = hasWindowFocus() && pw?.isInteractive == true && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        if (!seen) { visibleSince = 0L; return }
-        val now = SystemClock.elapsedRealtime()
-        if (visibleSince == 0L) visibleSince = now
-        else if (now - visibleSince > 1500L) { visibleSince = 0L; playUnlock() }
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) tryUnlock()
-    }
-
     override fun onDestroy() {
         super.onDestroy()
-        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(pkgReceiver) } catch (_: Exception) {}
     }
 
@@ -287,9 +195,6 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stops.intValue++
-        val km = getSystemService(KeyguardManager::class.java)
-        val pw = getSystemService(PowerManager::class.java)
-        if (pw?.isInteractive == false || km?.isKeyguardLocked == true) { offWhileHome = true; armUnlock() }
         try { host.stopListening() } catch (_: Exception) {}
     }
 
@@ -300,8 +205,6 @@ class MainActivity : ComponentActivity() {
         viaRecents = startedAt != 0L && now - startedAt > 350L
         startedAt = now
         resume.intValue++
-        tryUnlock()
-        if (prefs.previewUnlock) { prefs.previewUnlock = false; armUnlock(); unlockTick.intValue++ }
         if (qsb.intValue != prefs.qsbId) qsb.intValue = prefs.qsbId
         if (qsb.intValue != -1 && wm.getAppWidgetInfo(qsb.intValue) == null) {
             qsb.intValue = -1
@@ -324,6 +227,15 @@ class MainActivity : ComponentActivity() {
     }
 
     fun openSettings() { startActivity(Intent(this, SettingsActivity::class.java)) }
+
+    /** Свайп вниз по рабочему столу: мгновенно раскрываем системную шторку уведомлений. */
+    fun expandNotificationShade() {
+        try {
+            val sb = getSystemService("statusbar")
+            val m = sb?.javaClass?.getMethod("expandNotificationsPanel")
+            m?.invoke(sb)
+        } catch (_: Throwable) {}
+    }
 
     /** Вернуться на рабочий стол (отменяет запускаемое приложение, если оно ещё не показалось). */
     fun goHomeNow() {
@@ -576,7 +488,7 @@ fun defaultDock(ctx: Context, apps: List<AppInfo>): String {
     }.filter { it in known }.distinct().joinToString("|")
 }
 
-fun Modifier.homeGestures(onLong: (Offset) -> Unit, onUp: () -> Unit, onPinch: () -> Unit): Modifier =
+fun Modifier.homeGestures(onLong: (Offset) -> Unit, onUp: () -> Unit, onPinch: () -> Unit, onDown: () -> Unit = {}): Modifier =
     this.pointerInput(Unit) { detectTapGestures(onLongPress = { onLong(it) }) }
         .pointerInput(Unit) {
             // Свайп вверх: смотрим на касания в финальном проходе (после детей), чтобы не мешать переносу иконок,
@@ -607,11 +519,16 @@ fun Modifier.homeGestures(onLong: (Offset) -> Unit, onUp: () -> Unit, onPinch: (
                                 dx += pc.x
                                 dy += pc.y
                                 if (dy < -dist && abs(dy) > abs(dx) * 1.2f) { done = true; onUp() }
+                                else if (dy > dist && abs(dy) > abs(dx) * 1.2f) { done = true; onDown() }
                             }
                         }
                     }
                 } while (ev.changes.any { it.pressed })
-                if (!done && dy < -flingDist && abs(dy) > abs(dx) * 1.2f && -tracker.calculateVelocity().y > flingV) onUp()
+                if (!done) {
+                    val vy = tracker.calculateVelocity().y
+                    if (dy < -flingDist && abs(dy) > abs(dx) * 1.2f && -vy > flingV) onUp()
+                    else if (dy > flingDist && abs(dy) > abs(dx) * 1.2f && vy > flingV) onDown()
+                }
             }
         }
 
@@ -640,9 +557,34 @@ const val NO_WIDGET = Int.MIN_VALUE
 val LocalOpen = staticCompositionLocalOf<(AppInfo, Rect?) -> Unit> { { _, _ -> } }
 /** Запуск с растянутой иконки (плитки): анимация стартует от самой плитки, а не от обычной иконки. */
 val LocalOpenTile = staticCompositionLocalOf<(AppInfo, Rect?) -> Unit> { { _, _ -> } }
-val LocalUnlock = staticCompositionLocalOf<() -> Float> { { 1f } }
+/** Прогресс синхронного «приземления» иконок при возврате из приложения: 0 — старт, 1 — покой. */
+val LocalLanding = staticCompositionLocalOf<() -> Float> { { 1f } }
 /** Прячет иконку на время анимации запуска: только ту, на которую нажали (то же приложение в доке / на экране остаётся на месте). */
 val LocalLaunchPkg = staticCompositionLocalOf<(String, Rect?) -> Boolean> { { _, _ -> false } }
+
+// Единая пружина возврата: рабочий стол и все иконки приземляются синхронно, без таймеров и задержек.
+const val LANDING_DAMPING = 0.56f
+const val LANDING_STIFFNESS = 260f
+
+fun landingOffsetYPx(p: Float, row: Int, density: Float): Float {
+    val q = p.coerceIn(0f, 1f)
+    val lift = -14f * p
+    val wave = sin(PI.toFloat() * q * 2f - row * 0.62f) * 2.2f * sin(PI.toFloat() * q).coerceAtLeast(0f)
+    return (lift + wave) * density
+}
+
+fun landingRotationZ(p: Float): Float {
+    val q = p.coerceIn(0f, 1f)
+    return if (q < 0.42f) 2.5f - 3.7f * (q / 0.42f)
+    else -1.2f + 1.2f * ((q - 0.42f) / 0.58f)
+}
+
+fun landingScale(p: Float, row: Int): Float {
+    val q = p.coerceIn(0f, 1f)
+    val base = 0.88f + 0.12f * p
+    val pop = sin(PI.toFloat() * q) * 0.06f * (1f - (row % 4) * 0.12f).coerceAtLeast(0.3f)
+    return base + pop
+}
 
 fun screenCornerPx(a: Activity): Float {
     val min = 24f * a.resources.displayMetrics.density
@@ -684,8 +626,8 @@ fun Home(a: MainActivity) {
     var openFolder by remember { mutableStateOf<String?>(null) }   // id открытой папки
     val launches = remember { mutableStateListOf<Launch>() }
     val seqCounter = remember { intArrayOf(0) }
-    val unlock = remember { Animatable(1f) }
-    val unlockFn = remember { { if (a.unlockArmed.value || a.lockShown.value) 0f else unlock.value } }
+    // Синхронное приземление иконок при возврате из приложения (0 — старт, 1 — покой)
+    val landing = remember { Animatable(1f) }
     // Прервать запуск: рисуем закрытие от текущего кадра, приложение не запускаем (или, если уже
     // запущено, просим систему вернуть домой).
     val abort: (Boolean) -> Unit = { sendHome ->
@@ -736,28 +678,19 @@ fun Home(a: MainActivity) {
             if (l.page >= 0 && (l.page != a.homePage.intValue || a.pageScrolling.value)) launches.remove(l)
         }
     }
-    // вернулись из приложения — рисуем анимацию закрытия
+    // вернулись из приложения — в тот же кадр запускаем синхронное приземление рабочего стола и всех иконок
     LaunchedEffect(a.resume.intValue) {
+        var returned = false
         launches.toList().forEach {
             if (it.started && a.stops.intValue > it.stopsAt) {
                 // из «окон» на рабочий стол — без анимации (иначе рывок), из приложения — с анимацией закрытия
-                if (a.viaRecents) { it.p.snapTo(0f); launches.remove(it) } else it.reverse = true
+                if (a.viaRecents) { it.p.snapTo(0f); launches.remove(it) } else { it.reverse = true; returned = true }
             }
         }
-    }
-    LaunchedEffect(a.unlockTick.intValue) {
-        if (a.unlockTick.intValue > 0 && prefs.animsEnabled && prefs.unlockAnim) {
-            unlock.snapTo(0f)
-            a.unlockArmed.value = false   // с того же кадра: рабочий стол уже в стартовом состоянии, играем без рывка
-            if (prefs.unlockStyle == "normal") unlock.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 170f))
-            else unlock.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
-        } else {
-            a.unlockArmed.value = false
+        if (returned && prefs.animsEnabled) {
+            landing.snapTo(0f)
+            landing.animateTo(1f, spring(dampingRatio = LANDING_DAMPING, stiffness = LANDING_STIFFNESS))
         }
-    }
-    // страховка: если разблокировка прошла без сигнала (нет экрана блокировки) — не оставляем рабочий стол спрятанным
-    LaunchedEffect(a.unlockArmed.value) {
-        while (a.unlockArmed.value) { delay(40); a.tryUnlock(); if (a.unlockArmed.value) a.unlockWatchdog() }
     }
     // режим правки с минусиками есть только в Liquid Glass
     LaunchedEffect(glassUi()) { if (!glassUi()) { EditMode.on = false; customize = false; editMenu = false } }
@@ -853,17 +786,17 @@ fun Home(a: MainActivity) {
         }
     }
 
-    // Google Pixel: при запуске приложения рабочий стол мягко уходит в глубину (1 -> 0.94)
-    // и слегка гаснет; при возврате пружинно возвращается на место с тем же мягким доводчиком.
+    // Google Pixel: при запуске приложения рабочий стол мягко уходит в глубину (1 -> 0.92)
+    // и слегка гаснет; при возврате пружинно всплывает на место той же пружиной, что и иконки.
     val homeDepth by animateFloatAsState(
         if (launches.any { !it.reverse }) 1f else 0f,
-        spring(dampingRatio = 0.72f, stiffness = 260f),
+        spring(dampingRatio = LANDING_DAMPING, stiffness = LANDING_STIFFNESS),
         label = "homeDepth"
     )
 
     CompositionLocalProvider(
         LocalEditRemove provides editRemove,
-        LocalOpen provides open, LocalOpenTile provides openTile, LocalUnlock provides unlockFn,
+        LocalOpen provides open, LocalOpenTile provides openTile, LocalLanding provides { landing.value },
         LocalLaunchPkg provides { pkg, r ->
             r != null && launches.any {
                 val tol = minOf(it.rect.width, it.rect.height) * 0.4f
@@ -890,32 +823,17 @@ fun Home(a: MainActivity) {
                     }
                 }
                 val dep = homeDepth.coerceIn(0f, 1f)
-                val sc = zoomSc * (1f - 0.06f * dep)
+                val sc = zoomSc * (1f - 0.08f * dep)
                 if (abs(sc - 1f) > 0.0005f) {
                     scaleX = sc
                     scaleY = sc
                 }
-                if (dep > 0.001f) alpha = 1f - 0.14f * dep
+                if (dep > 0.001f) alpha = 1f - 0.16f * dep
             }
           ) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        val u = unlockFn()
-                        if (u < 1f) {
-                            if (prefs.unlockStyle == "normal") {
-                                alpha = (u * 2f).coerceIn(0f, 1f)
-                            } else {
-                                val k = u.coerceIn(0f, 1f)
-                                // до сигнала разблокировки рабочий стол полностью прозрачен: иначе он мелькает тусклым
-                                alpha = k * k
-                                val sc = 1.06f - 0.06f * k
-                                scaleX = sc
-                                scaleY = sc
-                            }
-                        }
-                    }
                     .homeGestures(
                         onLong = {
                             if (a.editWidget.intValue == NO_WIDGET && !EditMode.on && !diy) {
@@ -924,7 +842,8 @@ fun Home(a: MainActivity) {
                             }
                         },
                         onUp = { if (a.editWidget.intValue == NO_WIDGET && !diy && !EditMode.on && prefs.drawerEnabled) drawer = true },
-                        onPinch = { if (glassUi() && a.editWidget.intValue == NO_WIDGET && !diy) EditMode.on = true }
+                        onPinch = { if (glassUi() && a.editWidget.intValue == NO_WIDGET && !diy) EditMode.on = true },
+                        onDown = { if (a.editWidget.intValue == NO_WIDGET && !diy && !EditMode.on && openFolder == null) a.expandNotificationShade() }
                     )
                     .systemBarsPadding()
             ) {
@@ -934,24 +853,6 @@ fun Home(a: MainActivity) {
                 if (dock.isNotEmpty()) DockRow(dock, menuFor)
                 if (prefs.showSearch) QsbWidget(a)
                 Spacer(Modifier.height(6.dp))
-            }
-
-            // Pixel-разблокировка: белая волна пробегает снизу вверх
-            Canvas(Modifier.fillMaxSize()) {
-                val u = unlock.value
-                if (u > 0f && u < 0.999f && prefs.animsEnabled && prefs.unlockAnim && prefs.unlockStyle != "normal") {
-                    val bandH = size.height * 0.55f
-                    val cy = size.height * 1.25f - u * size.height * 1.5f
-                    val alphaW = (sin(PI * u).toFloat() * 0.5f).coerceIn(0f, 1f)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = alphaW), Color.Transparent),
-                            startY = cy - bandH / 2f, endY = cy + bandH / 2f
-                        ),
-                        topLeft = Offset(0f, cy - bandH / 2f),
-                        size = Size(size.width, bandH)
-                    )
-                }
             }
 
             AnimatedVisibility(
@@ -1021,13 +922,6 @@ fun Home(a: MainActivity) {
           }
             launches.toList().forEach { l -> key(l) { LaunchOverlay(l, launches, a) { launches.remove(l) } } }
 
-            // свой экран блокировки: поверх рабочего стола, пока не «отсканируют» отпечаток
-            AnimatedVisibility(
-                a.lockShown.value,
-                enter = fadeIn(tween(220)),
-                exit = fadeOut(tween(380)) + scaleOut(tween(380), targetScale = 1.06f)
-            ) { LockScreen { a.dismissLock() } }
-
             // первый запуск: приветствие
             AnimatedVisibility(
                 !prefs.welcomeDone,
@@ -1068,7 +962,7 @@ fun LaunchOverlay(l: Launch, all: List<Launch>, a: MainActivity, onDone: () -> U
     // Pixel Material 3 Expressive: мягкая пружина для плавного 120 FPS раскрытия
     val openSpec: AnimationSpec<Float> =
         if (oneUi) tween((380 / speed).toInt().coerceAtLeast(80), easing = Motion.OneUiOpen)
-        else spring(dampingRatio = 0.62f, stiffness = 280f * k, visibilityThreshold = 0.002f)
+        else spring(dampingRatio = LANDING_DAMPING, stiffness = LANDING_STIFFNESS * k, visibilityThreshold = 0.002f)
     val warp = if (prefs.animsEnabled && prefs.animStyle == "ios") (prefs.animWarp / 100f).coerceIn(0f, 1f) else 0f
     // чем ближе иконка к верху или низу экрана, тем сильнее искривление; у центра окно просто раскрывается со скруглёнными углами
     val edge = run {
@@ -1098,7 +992,7 @@ fun LaunchOverlay(l: Launch, all: List<Launch>, a: MainActivity, onDone: () -> U
             // прерванное открытие закрывается резко, обычное закрытие — плавнее
             val closeSpec: AnimationSpec<Float> =
                 if (oneUi) tween(((if (l.aborted) 220 else 320) / speed).toInt().coerceAtLeast(60), easing = Motion.OneUiClose)
-                else spring(dampingRatio = 0.62f, stiffness = 280f * k, visibilityThreshold = 0.002f)
+                else spring(dampingRatio = LANDING_DAMPING, stiffness = LANDING_STIFFNESS * k, visibilityThreshold = 0.002f)
             l.p.animateTo(0f, closeSpec)
             onDone()
         }
@@ -1283,17 +1177,23 @@ fun AppItem(
     lifted: Boolean = false
 ) {
     val open = LocalOpen.current
-    val unlock = LocalUnlock.current
+    val landing = LocalLanding.current
     val launchPkg = LocalLaunchPkg.current
     val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
     val ictx = LocalContext.current
     var touching by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
     var show by remember { mutableStateOf(false) }
     val liftedNow = lifted || held || show
     val pressScale = animateFloatAsState(
-        if (liftedNow && prefs.springIconMorph) 1.07f else 1f,
-        spring(dampingRatio = 0.62f, stiffness = 280f),
+        when {
+            liftedNow && prefs.springIconMorph -> 1.08f
+            pressed && inDock -> 0.94f
+            pressed && prefs.springIconMorph -> 0.95f
+            else -> 1f
+        },
+        spring(dampingRatio = 0.55f, stiffness = 300f),
         label = "press"
     )
     val haptic = LocalHapticFeedback.current
@@ -1308,15 +1208,15 @@ fun AppItem(
                 .jiggle(app.pkg.hashCode(), managed)
                 .onGloballyPositioned { val b = it.boundsInWindow(); rect = b; drag?.rects?.set(app.pkg, b) }
                 .graphicsLayer {
-                    // Обычная разблокировка: иконки слетаются с боков к центру
-                    val u = unlock()
-                    if (u != 1f && prefs.unlockStyle == "normal") {
-                        val cx = rect?.center?.x ?: (sw / 2f)
-                        translationX = (cx - sw / 2f) * 1.15f * (1f - u)
-                        val sc = (0.5f + 0.5f * u).coerceAtLeast(0f)
+                    // Синхронное приземление иконки вместе с рабочим столом при возврате из приложения
+                    val p = landing()
+                    if (p < 0.9995f) {
+                        val row = ((rect?.top ?: 0f) / (dens.density * 82f)).roundToInt()
+                        translationY = landingOffsetYPx(p, row, dens.density)
+                        rotationZ = landingRotationZ(p)
+                        val sc = landingScale(p, row)
                         scaleX = sc
                         scaleY = sc
-                        alpha = (u * 1.6f).coerceIn(0f, 1f)
                     }
                     if (hidden) alpha = 0f
                 }

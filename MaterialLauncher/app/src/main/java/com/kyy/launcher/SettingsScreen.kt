@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,7 +52,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private data class SettingsCube(
     val key: String,
@@ -75,7 +85,7 @@ private val settingsCubes = listOf(
     ),
     SettingsCube(
         "decor", "Оформление", "Небесные палитры, светлая и тёмная", Icons.Rounded.Create,
-        "тема палитра цвета светлая тёмная шрифты экран блокировки"
+        "тема палитра цвета светлая тёмная шрифты"
     ),
     SettingsCube(
         "icons", "Иконки", "Форма, размер, стиль Material You", Icons.Rounded.Star,
@@ -193,46 +203,12 @@ fun SettingsHome(a: SettingsActivity, onOpen: (String) -> Unit) {
 
             Spacer(Modifier.height(12.dp))
 
-            // Чистая карточка лаунчера: облачко, название и версия сборки
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                    .background(s.surfaceContainerLow)
-                    .clickable { defaultAction(a, isDef, launcher) }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(s.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    MiniGhastlyMark(27.dp, s.onPrimaryContainer, s.primaryContainer)
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Скай лаунчер",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = s.onSurface
-                    )
-                    Text(
-                        if (version != null) "Версия $version" else "Сборка лаунчера",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = s.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (isDef) "Основной" else "Сделать основным",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isDef) s.onSecondaryContainer else s.onPrimary,
-                    maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(50))
-                        .background(if (isDef) s.secondaryContainer else s.primary)
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                )
-            }
+            // Фирменный баннер SKY LAUNCHER: ColorOS + Material You, облако, искра и дуга на Canvas
+            SkyLauncherBanner(
+                version = version,
+                isDefault = isDef,
+                onClick = { defaultAction(a, isDef, launcher) }
+            )
 
             Spacer(Modifier.height(22.dp))
             Text(
@@ -271,13 +247,124 @@ fun SettingsHome(a: SettingsActivity, onOpen: (String) -> Unit) {
 }
 
 @Composable
+private fun SkyLauncherBanner(
+    version: String?,
+    isDefault: Boolean? = null,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val s = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(28.dp)
+    val clickMod = if (onClick != null) Modifier.clickable { onClick() } else Modifier
+    Box(
+        modifier.fillMaxWidth().height(150.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(s.primaryContainer, s.surfaceContainerHigh)))
+            .clipToBounds()
+            .then(clickMod)
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            // Крупное пушистое облако наполовину выглядывает из нижнего левого края
+            val cloud = s.surface.copy(alpha = .62f)
+            val shade = s.primary.copy(alpha = .10f)
+            drawCircle(cloud, radius = size.height * .36f, center = Offset(size.width * .02f, size.height * .96f))
+            drawCircle(cloud, radius = size.height * .27f, center = Offset(size.width * .17f, size.height * .88f))
+            drawCircle(cloud, radius = size.height * .21f, center = Offset(size.width * .30f, size.height * .96f))
+            drawCircle(shade, radius = size.height * .31f, center = Offset(size.width * .10f, size.height * 1.04f))
+
+            // Мягкая полукруглая дуга / полумесяц в стиле узоров Pixel Material You
+            drawArc(
+                color = s.primary.copy(alpha = .18f),
+                startAngle = 205f, sweepAngle = 148f, useCenter = false,
+                topLeft = Offset(size.width * .64f, size.height * .46f),
+                size = Size(size.width * .55f, size.width * .55f),
+                style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Изящная четырёхлучевая искра ✦
+            val cx = size.width * .80f
+            val cy = size.height * .40f
+            val r = size.height * .12f
+            val spark = Path().apply {
+                moveTo(cx, cy - r)
+                quadraticBezierTo(cx + r * .10f, cy - r * .10f, cx + r, cy)
+                quadraticBezierTo(cx + r * .10f, cy + r * .10f, cx, cy + r)
+                quadraticBezierTo(cx - r * .10f, cy + r * .10f, cx - r, cy)
+                quadraticBezierTo(cx - r * .10f, cy - r * .10f, cx, cy - r)
+                close()
+            }
+            drawPath(spark, s.primary.copy(alpha = .52f))
+            drawCircle(s.primary.copy(alpha = .30f), radius = r * .22f, center = Offset(cx + r * 1.5f, cy - r * 1.1f))
+        }
+
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "SKY LAUNCHER",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.8.sp,
+                    color = s.onPrimaryContainer,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    if (version != null) "v$version" else "build",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = s.onPrimaryContainer,
+                    maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(50))
+                        .background(s.surface.copy(alpha = .55f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                if (isDefault != null) {
+                    Text(
+                        if (isDefault) "ОСНОВНОЙ ЛАУНЧЕР" else "СДЕЛАТЬ ОСНОВНЫМ",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = .8.sp,
+                        color = s.onPrimaryContainer.copy(alpha = .78f),
+                        maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                            .background(s.surface.copy(alpha = .40f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                } else {
+                    Text(
+                        "MATERIAL YOU",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = s.onPrimaryContainer.copy(alpha = .7f)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "PIXEL · EXPRESSIVE",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = .8.sp,
+                    color = s.onPrimaryContainer.copy(alpha = .55f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingsCubeCard(cube: SettingsCube, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val s = MaterialTheme.colorScheme
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val sc by animateFloatAsState(
-        if (pressed) 0.96f else 1f,
-        spring(dampingRatio = 0.62f, stiffness = 320f),
+        if (pressed) 0.95f else 1f,
+        spring(dampingRatio = 0.55f, stiffness = 300f),
         label = "cubeScale"
     )
     Column(
@@ -335,7 +422,6 @@ fun DesktopCubePage() {
 fun DecorCubePage() {
     ColorsPage()
     FontsPage()
-    LockSettingsPage()
 }
 
 @Composable
@@ -399,6 +485,12 @@ fun StoreCubePage() {
 @Composable
 fun AboutCubePage() {
     val ctx = LocalContext.current
+    val version = remember {
+        try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (_: Exception) { null }
+    }
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        SkyLauncherBanner(version = version)
+    }
     AboutPage()
     ProfilesPage()
     Section("Заставка")

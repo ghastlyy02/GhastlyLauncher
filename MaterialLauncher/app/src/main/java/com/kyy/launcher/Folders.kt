@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 // ───────────────────────── модель папок ─────────────────────────
 // Папка = элемент главного экрана с pkg "folder:<id>" (позиция и размер — как у иконки, см. HomeGrid.kt)
@@ -365,13 +367,13 @@ fun FolderView(
     val apps = f.pkgs.mapNotNull { byPkg[it] }
     val name = f.name.ifBlank { "Папка" }
     val on = folderOn(s.secondaryContainer, s.onSecondaryContainer)
-    val unlock = LocalUnlock.current
-    val sw = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
+    val landing = LocalLanding.current
+    val dens = LocalDensity.current
     var rect by remember { mutableStateOf<Rect?>(null) }
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        if (pressed && interactive) 0.9f else 1f, spring(dampingRatio = 0.5f, stiffness = 520f), label = "folderPress"
+        if (pressed && interactive) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = 300f), label = "folderPress"
     )
     val click = if (interactive) Modifier.clickable(interactionSource = src, indication = null, onClick = onOpen) else Modifier
     val big = item.w > 1 || item.h > 1
@@ -390,14 +392,14 @@ fun FolderView(
         Modifier.fillMaxSize()
             .onGloballyPositioned { rect = it.boundsInWindow() }
             .graphicsLayer {
-                val u = unlock()
-                if (u != 1f && prefs.unlockStyle == "normal") {
-                    val cx = rect?.center?.x ?: (sw / 2f)
-                    translationX = (cx - sw / 2f) * 1.15f * (1f - u)
-                    val sc = (0.5f + 0.5f * u).coerceAtLeast(0f)
+                val p = landing()
+                if (p < 0.9995f) {
+                    val row = ((rect?.top ?: 0f) / (dens.density * 82f)).roundToInt()
+                    translationY = landingOffsetYPx(p, row, dens.density)
+                    rotationZ = landingRotationZ(p)
+                    val sc = landingScale(p, row)
                     scaleX = sc
                     scaleY = sc
-                    alpha = (u * 1.6f).coerceIn(0f, 1f)
                 }
                 if (hidden) alpha = 0f
             }
@@ -558,7 +560,7 @@ fun FolderOverlay(
     val prog = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        prog.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 520f, visibilityThreshold = 0.002f))
+        prog.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 300f, visibilityThreshold = 0.002f))
     }
     val scope = rememberCoroutineScope()
     // закрытие: анимация доигрывается до конца, и только потом папка убирается
@@ -567,7 +569,7 @@ fun FolderOverlay(
             closing = true
             scope.launch {
                 prog.stop()
-                prog.animateTo(0f, tween(190, easing = Motion.EmphasizedAccelerate))
+                prog.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 300f, visibilityThreshold = 0.002f))
                 onClose()
             }
         }

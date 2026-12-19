@@ -484,7 +484,6 @@ private fun pageTitle(p: String) = when (p) {
     "reset" -> "Сброс и восстановление"
     "profiles" -> "Профили и копия"
     "anim" -> "Анимации"
-    "lock" -> "Экран блокировки"
     "about" -> "О лаунчере"
     "desktop" -> "Рабочий стол"
     "decor" -> "Оформление"
@@ -535,7 +534,6 @@ fun SettingsScreen(a: SettingsActivity) {
                         "reset" -> HomeSettingsPage("reset")
                         "profiles" -> ProfilesPage()
                         "anim" -> AnimPage()
-                        "lock" -> LockSettingsPage()
                         "desktop" -> DesktopCubePage()
                         "decor" -> DecorCubePage()
                         "icons" -> IconsCubePage()
@@ -556,18 +554,14 @@ fun SettingsScreen(a: SettingsActivity) {
 @Composable
 fun AboutPage() {
     val s = MaterialTheme.colorScheme
-    val ctx = LocalContext.current
-    val version = remember {
-        try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { null }
-    }
     // пасхалка: много быстрых нажатий по печенью с буквой «М» открывают фото кошки
     var taps by remember { mutableIntStateOf(0) }
     var lastTap by remember { mutableLongStateOf(0L) }
     var cat by remember { mutableStateOf(false) }
     if (cat) CatDialog { cat = false }
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(180.dp).clip(shapeOf("cookie")).background(s.primaryContainer)
+            Modifier.size(84.dp).clip(shapeOf("cookie")).background(s.primaryContainer)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     val now = System.currentTimeMillis()
                     taps = if (now - lastTap > 1200L) 1 else taps + 1
@@ -576,18 +570,8 @@ fun AboutPage() {
                 },
             contentAlignment = Alignment.Center
         ) {
-            Text("С", fontSize = 84.sp, fontWeight = FontWeight.Black, color = s.onPrimaryContainer)
+            Text("С", fontSize = 40.sp, fontWeight = FontWeight.Black, color = s.onPrimaryContainer)
         }
-        Spacer(Modifier.height(24.dp))
-        Text("Скай лаунчер", style = MaterialTheme.typography.headlineMedium, color = s.onSurface, textAlign = TextAlign.Center)
-        if (version != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Версия $version", color = s.onSecondaryContainer, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(CircleShape).background(s.secondaryContainer).padding(horizontal = 14.dp, vertical = 6.dp)
-            )
-        }
-        Spacer(Modifier.height(40.dp))
     }
     SettingsGroup {
         item {
@@ -695,7 +679,7 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
         ) { prefs.wavyDockLine = it }
         toggle(
             "Пружинный морфинг иконок", prefs.springIconMorph,
-            "Лёгкое сжатие и морфинг в мягкий квадрат при нажатии (spring 0.62 / 320 для 120 FPS)"
+            "Лёгкое сжатие и морфинг в мягкий квадрат при нажатии (живая пружина 0.55 / 300)"
         ) { prefs.springIconMorph = it }
     }
 
@@ -705,7 +689,6 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
         nav(null, "Д", "cookie", 2, "Док", "Размер, ширина, скругление") { go("dock") }
         nav(null, "П", "clover", 0, "Поиск", "Строка поиска под доком") { go("search") }
         nav(null, "Л", "scallop", 1, "Листание страниц", "Эффект перелистывания") { go("effects") }
-        nav(Icons.Rounded.Lock, null, "cookie", 2, "Экран блокировки", "Часы, отпечаток, быстрые кнопки") { go("lock") }
         nav(null, "С", "flower", 0, "Сброс и восстановление", "Очистка, копии раскладки") { go("reset") }
     }
 
@@ -713,7 +696,7 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
     SettingsGroup {
         nav(Icons.Rounded.Create, null, "cookie", 0, "Тема", "Material 3 Expressive: акцент, палитра, контраст") { go("colors") }
         nav(null, "Aa", "flower", 1, "Шрифты", "Гарнитура и жирность") { go("fonts") }
-        nav(Icons.Rounded.PlayArrow, null, "clover", 0, "Анимации", "Pixel-запуск приложений и разблокировка") { go("anim") }
+        nav(Icons.Rounded.PlayArrow, null, "clover", 0, "Анимации", "Pixel-запуск приложений и пружинная физика") { go("anim") }
     }
 
     Section("Значки")
@@ -984,19 +967,6 @@ fun AnimPage() {
             if (Build.VERSION.SDK_INT >= 31) "Не для слабых устройств" else "Не для слабых устройств · нужен Android 12+"
         ) { prefs.animBlur = it }
     }
-    Section("Разблокировка")
-    SettingsGroup {
-        toggle("Анимация разблокировки", prefs.unlockAnim) { prefs.unlockAnim = it }
-        if (prefs.unlockAnim) {
-            block("Стиль") {
-                ConnectedChoice(
-                    listOf("pixel" to "Google Pixel", "normal" to "Обычная"),
-                    if (prefs.unlockStyle == "normal") "normal" else "pixel"
-                ) { prefs.unlockStyle = it }
-            }
-            action("Показать анимацию") { prefs.previewUnlock = true }
-        }
-    }
 }
 
 @Composable
@@ -1138,7 +1108,7 @@ fun ProfilesPage() {
 
     Section("Профили")
     SettingsGroup {
-        action("Сохранить текущие настройки как профиль", "Цвета, иконки, раскладка, док, экран блокировки: всё сразу") {
+        action("Сохранить текущие настройки как профиль", "Цвета, иконки, раскладка, док: всё сразу") {
             newName = ""; nameDlg = true
         }
         names.forEach { n ->
@@ -1166,7 +1136,7 @@ fun ProfilesPage() {
         action("Экспортировать настройки", "Файл .json со всеми настройками лаунчера") { export.launch("SkyLauncher-settings.json") }
         action("Импортировать настройки", "Заменит текущие настройки настройками из файла") { import.launch(arrayOf("application/json", "text/*", "*/*")) }
         item {
-            HintText("Виджеты, свои шрифты и картинка отпечатка в файл не входят: они привязаны к конкретному телефону.")
+            HintText("Виджеты и свои шрифты в файл не входят: они привязаны к конкретному телефону.")
         }
     }
 
@@ -1222,159 +1192,3 @@ fun ProfilesPage() {
     }
 }
 
-@Composable
-fun LockSettingsPage() {
-    val s = MaterialTheme.colorScheme
-    val ctx = LocalContext.current
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            val ok = saveFingerprintImage(ctx, uri)
-            if (!ok) Toast.makeText(ctx, "Не удалось загрузить изображение", Toast.LENGTH_SHORT).show()
-        }
-    }
-    var attempt by remember { mutableIntStateOf(0) }
-    // слайдер в «скорости»: чем больше, тем быстрее; хранится время в мс (450 мс = 100%)
-    val speed = (45000f / prefs.lockScanMs.coerceAtLeast(1) + 0.5f).toInt().coerceIn(25, 400)
-
-    SettingsGroup {
-        toggle(
-            "Свой экран блокировки", prefs.lockEnabled,
-            "Выключен по умолчанию. Если включить, анимация разблокировки играет только после отпечатка или свайпа вверх"
-        ) { prefs.lockEnabled = it }
-    }
-
-    Section("Часы")
-    SettingsGroup {
-        item {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                LockPreview(Modifier.fillMaxWidth(.62f).aspectRatio(9f / 19.5f))
-            }
-            HintText("Тяните часы пальцем в любое место, щипком меняйте размер. Шрифт и расположение выбираются ниже.")
-        }
-        block("Стиль часов") {
-            ConnectedChoice(listOf("stack" to "Столбиком (Pixel)", "line" to "В строку"), prefs.lockClockStyle) { prefs.lockClockStyle = it }
-        }
-        block("Шрифт часов") { ClockFontPicker() }
-        if (prefs.lockClockStyle == "stack") {
-            slider("Расстояние между цифрами", "${prefs.lockClockGap}%", prefs.lockClockGap.toFloat(), 30f..110f) { prefs.lockClockGap = it.toInt() }
-        }
-        toggle("Дата под часами", prefs.lockDate) { prefs.lockDate = it }
-        slider("Размер часов", "${prefs.lockClockScale}%", prefs.lockClockScale.toFloat(), 30f..300f) { prefs.lockClockScale = it.toInt() }
-        action("Вернуть часы на место") { prefs.lockClockX = 500; prefs.lockClockY = 230; prefs.lockClockScale = 100; prefs.lockClockGap = 70 }
-    }
-
-    Section("Виджеты и ярлыки")
-    SettingsGroup {
-        toggle("Заряд батареи", prefs.lockWBattery, "Под датой, двигается вместе с часами") { prefs.lockWBattery = it }
-        toggle("Ближайший будильник", prefs.lockWAlarm, "Под датой, показывает время следующего будильника") { prefs.lockWAlarm = it }
-        toggle("Фонарик", prefs.lockTorch, "Кнопка в левом нижнем углу") { prefs.lockTorch = it }
-        toggle("Камера", prefs.lockCamera, "Кнопка в правом нижнем углу") { prefs.lockCamera = it }
-        item { HintText("Это встроенные элементы лаунчера. Виджеты других приложений на экран блокировки пока не ставятся.") }
-    }
-
-    Section("Отпечаток пальца")
-    SettingsGroup {
-        item {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                LockPreview(Modifier.fillMaxWidth(.62f).aspectRatio(9f / 19.5f), target = "fp")
-            }
-            HintText("Тяните отпечаток пальцем в любое место экрана или точнее настройте ползунками.")
-        }
-        slider("Положение по горизонтали", "${prefs.lockFpX / 10}%", prefs.lockFpX.toFloat(), 0f..1000f) { prefs.lockFpX = it.toInt() }
-        slider("Положение по вертикали", "${prefs.lockFpY / 10}%", prefs.lockFpY.toFloat(), 0f..1000f) { prefs.lockFpY = it.toInt() }
-        action("Вернуть отпечаток на место") { prefs.lockFpX = 500; prefs.lockFpY = 880 }
-        toggle(
-            "Подпись над отпечатком", prefs.lockHint,
-            "Надпись «Коснитесь датчика или проведите вверх». Выключите, чтобы её не было"
-        ) { prefs.lockHint = it }
-        slider("Скорость сканирования", "$speed%", speed.toFloat(), 25f..400f) {
-            prefs.lockScanMs = (45000f / it.coerceAtLeast(25f)).toInt()
-        }
-        item {
-            HintText(
-                "Время «сканирования»: ${prefs.lockScanMs} мс. Отпечаток только нарисован, настоящий палец приложение не читает: прижмите и подержите значок, и откроется рабочий стол.")
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                key(attempt) { FingerprintButton(prefs.lockScanMs, true, 84.dp) { attempt++ } }
-            }
-        }
-    }
-
-    Section("Значок отпечатка")
-    SettingsGroup {
-        block(
-            "Вид значка",
-            if (prefs.lockFpImage.isNotEmpty()) "Сейчас стоит своя картинка, она закрывает значок. Нажмите «Убрать» ниже, чтобы увидеть выбранный вид." else null
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("pixel" to "Pixel", "rings" to "Кольца", "spiral" to "Завиток").forEach { (k, l) ->
-                    val sel = prefs.lockFpStyle == k
-                    Column(
-                        Modifier.weight(1f).clip(rc(20))
-                            .background(if (sel) s.primaryContainer else s.surfaceContainerHighest)
-                            .clickable { prefs.lockFpStyle = k }
-                            .padding(vertical = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        FingerprintGlyph(if (sel) s.onPrimaryContainer else s.onSurface, Modifier.size(44.dp), k)
-                        Spacer(Modifier.height(6.dp))
-                        Text(l, fontSize = 12.sp, color = if (sel) s.onPrimaryContainer else s.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        action("Выбрать свою картинку", "Изображение из галереи на значке отпечатка") { pick.launch("image/*") }
-        if (prefs.lockFpImage.isNotEmpty()) {
-            action("Убрать свою картинку", danger = true) { removeFingerprintImage(ctx) }
-            block("Как вписать картинку") {
-                ConnectedChoice(listOf("fill" to "Заполнить (обрезать)", "fit" to "Вписать целиком"), prefs.lockFpFit) { prefs.lockFpFit = it }
-            }
-        }
-    }
-}
-
-/** Плитки со шрифтами для часов на экране блокировки: каждая показывает «12:45» своим шрифтом. */
-@Composable
-fun ClockFontPicker() {
-    val s = MaterialTheme.colorScheme
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var custom by remember { mutableStateOf(CustomFonts.list()) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val name = withContext(Dispatchers.IO) { try { CustomFonts.import(uri) } catch (e: Throwable) { null } }
-                if (name == null) {
-                    Toast.makeText(ctx, "Не удалось открыть шрифт. Нужен файл TTF или OTF", Toast.LENGTH_LONG).show()
-                } else {
-                    custom = CustomFonts.list()
-                    prefs.lockClockFont = CustomFonts.PREFIX + name   // только для часов, шрифт приложения не меняется
-                }
-            }
-        }
-    }
-    val items = LockClockFonts.presets + custom.map { LockClockFonts.resolve(CustomFonts.PREFIX + it) }
-    items.chunked(3).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { f ->
-                val sel = f.id == prefs.lockClockFont
-                Column(
-                    Modifier.weight(1f).clip(rc(20))
-                        .background(if (sel) s.primaryContainer else s.surfaceContainerHighest)
-                        .clickable { prefs.lockClockFont = f.id }
-                        .padding(vertical = 12.dp, horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    val fg = if (sel) s.onPrimaryContainer else s.onSurface
-                    ClockText(f, "12:45", 26.dp, if (f.family != null) FontWeight.Normal else FontWeight.Black, fg, false)
-                    Text(
-                        f.label, fontSize = 11.sp, maxLines = 1,
-                        color = if (sel) s.onPrimaryContainer else s.onSurfaceVariant
-                    )
-                }
-            }
-            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-        }
-    }
-    TonalAction("Свой шрифт для часов (TTF, OTF)") { picker.launch(arrayOf("*/*")) }
-}
