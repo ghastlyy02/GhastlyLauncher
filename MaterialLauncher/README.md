@@ -1,6 +1,6 @@
-# Material Launcher
+# Скай лаунчер (Sky Launcher)
 
-Лаунчер для Android в стиле Material You: настраиваемые цвета, формы иконок, папки, свободная расстановка иконок и плавные анимации запуска.
+Лёгкий лаунчер для Android в нежном стиле Google Pixel Material 3 Expressive: небесно-голубые пастельные темы, настраиваемые формы иконок, папки, свободная расстановка и плавные пружинные анимации запуска.
 
 *English: a Material You style Android home launcher written in Kotlin and Jetpack Compose. Open source under the MIT license.*
 
@@ -21,7 +21,7 @@
 
 ## Установка
 
-Готовые APK лежат в разделе **Releases**. Скачайте `MaterialLauncher-release.apk`, установите и выберите приложение лаунчером по умолчанию.
+Готовые APK лежат в разделе **Releases**. Скачайте `SkyLauncher.apk`, установите и выберите приложение лаунчером по умолчанию.
 
 Требуется Android 8.0 (API 26) или новее.
 

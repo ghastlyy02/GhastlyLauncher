@@ -9,7 +9,7 @@ import org.json.JSONObject
  * В снимок попадают все настройки лаунчера (цвета, шрифты, иконки, раскладка, папки, док, экран блокировки).
  */
 object SettingsIO {
-    private const val FILE_APP = "MaterialLauncher"
+    private const val FILE_APP = "SkyLauncher"
 
     /** Привязано к конкретному телефону: при переносе файлом остаётся как было (id виджетов, разрешения, приветствие). */
     private val DEVICE = setOf("widgets", "widgetRects", "widgetPages", "qsbId", "qsbAsked", "welcomeDone", "lockFpImage", "clockShapes")

@@ -46,13 +46,13 @@ jobs:
       - name: Собрать файлы
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/debug/*.apk out/MaterialLauncher-debug.apk
-          cp app/build/outputs/apk/release/*.apk out/MaterialLauncher-release.apk
+          cp app/build/outputs/apk/debug/*.apk out/SkyLauncher-debug.apk
+          cp app/build/outputs/apk/release/*.apk out/SkyLauncher.apk
 
       - name: Сохранить сборку
         uses: actions/upload-artifact@v4
         with:
-          name: MaterialLauncher-apk
+          name: SkyLauncher-apk
           path: out/*.apk
 
       # Релиз создаётся только по тегу вида v3.1
@@ -62,6 +62,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            out/MaterialLauncher-release.apk out/MaterialLauncher-debug.apk \
-            --title "Material Launcher ${GITHUB_REF_NAME#v}" \
-            --notes "Установите MaterialLauncher-release.apk. Список изменений: CHANGELOG.md"
+            out/SkyLauncher.apk out/SkyLauncher-debug.apk \
+            --title "Скай лаунчер ${GITHUB_REF_NAME#v}" \
+            --notes "Установите SkyLauncher.apk. Список изменений: CHANGELOG.md"

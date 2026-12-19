@@ -12,6 +12,7 @@ android {
         targetSdk = 34
         versionCode = 23
         versionName = "4.1"
+        setProperty("archivesBaseName", "SkyLauncher")
     }
     // Подпись: если в окружении есть ключ (секреты GitHub, пароль один на хранилище и ключ) — подписываем им, иначе отладочным ключом.
     val ksPath = System.getenv("KEYSTORE_FILE")

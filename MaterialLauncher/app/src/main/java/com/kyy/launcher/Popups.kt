@@ -186,7 +186,7 @@ fun MenuRow(
 }
 
 @Composable
-fun AppMenuContent(app: AppInfo, actions: List<MenuAction>, dismiss: () -> Unit) {
+fun AppMenuContent(app: AppInfo, actions: List<MenuAction>, showShortcuts: Boolean = true, dismiss: () -> Unit) {
     val ctx = LocalContext.current
     // берём заранее загруженные ярлыки; если их нет — грузим в фоне, а не в главном потоке (иначе анимация рвётся)
     val cached = remember(app.pkg) { shortcutCache[app.pkg] }
@@ -196,11 +196,13 @@ fun AppMenuContent(app: AppInfo, actions: List<MenuAction>, dismiss: () -> Unit)
                 .also { shortcutCache[app.pkg] = it }
         }
     }
-    shortcuts.forEach { sc ->
-        MenuRow(null, sc.label, image = sc.icon) { dismiss(); startShortcut(ctx, sc) }
-    }
-    if (shortcuts.isNotEmpty()) {
-        HorizontalDivider(Modifier.padding(vertical = 6.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    if (showShortcuts) {
+        shortcuts.forEach { sc ->
+            MenuRow(null, sc.label, image = sc.icon) { dismiss(); startShortcut(ctx, sc) }
+        }
+        if (shortcuts.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 6.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        }
     }
     actions.forEach { a -> MenuRow(a.icon, a.label, a.danger) { dismiss(); a.run() } }
 }

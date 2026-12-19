@@ -684,19 +684,6 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
         ) { prefs.springIconMorph = it }
     }
 
-    Section("GhastlyStore")
-    SettingsGroup {
-        nav(Icons.Rounded.Star, null, "scallop", 2, "Виджеты GhastlyStore", "Открыть магазин виджетов") {
-            GhastlyStoreLauncher.open(ctx, GhastlyStoreLauncher.SECTION_WIDGETS)
-        }
-        nav(Icons.Rounded.Create, null, "cookie", 0, "Обои GhastlyStore", "Открыть магазин обоев") {
-            GhastlyStoreLauncher.open(ctx, GhastlyStoreLauncher.SECTION_WALLPAPERS)
-        }
-        nav(null, "И", "flower", 1, "Иконки GhastlyStore", "Открыть наборы иконок") {
-            GhastlyStoreLauncher.open(ctx, GhastlyStoreLauncher.SECTION_ICONS)
-        }
-    }
-
     Section("Главный экран")
     SettingsGroup {
         nav(Icons.Rounded.Home, null, "flower", 1, "Сетка и размер значков", "Колонки, ряды, размер") { go("grid") }
@@ -1161,7 +1148,7 @@ fun ProfilesPage() {
     }
     Section("Копия настроек")
     SettingsGroup {
-        action("Экспортировать настройки", "Файл .json со всеми настройками лаунчера") { export.launch("MaterialLauncher-settings.json") }
+        action("Экспортировать настройки", "Файл .json со всеми настройками лаунчера") { export.launch("SkyLauncher-settings.json") }
         action("Импортировать настройки", "Заменит текущие настройки настройками из файла") { import.launch(arrayOf("application/json", "text/*", "*/*")) }
         item {
             HintText("Виджеты, свои шрифты и картинка отпечатка в файл не входят: они привязаны к конкретному телефону.")

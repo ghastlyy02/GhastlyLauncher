@@ -62,8 +62,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p out
-          cp "$ROOT"/app/build/outputs/apk/release/*.apk out/MaterialLauncher-release.apk
+          cp "$ROOT"/app/build/outputs/apk/release/*.apk out/SkyLauncher.apk
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then TAG="$GITHUB_REF_NAME"; else TAG="build-${{ github.run_number }}"; fi
-          gh release create "$TAG" out/MaterialLauncher-release.apk \
-            --title "Material Launcher, сборка $TAG" \
-            --notes "Установите MaterialLauncher-release.apk. Список изменений: CHANGELOG.md"
+          gh release create "$TAG" out/SkyLauncher.apk \
+            --title "Скай лаунчер, сборка $TAG" \
+            --notes "Установите SkyLauncher.apk. Список изменений: CHANGELOG.md"

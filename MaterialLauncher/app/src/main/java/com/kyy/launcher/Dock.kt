@@ -40,6 +40,7 @@ fun DockRow(dock: List<AppInfo>, menuFor: (AppInfo) -> List<MenuAction>) {
     var rowW by remember { mutableFloatStateOf(1f) }
     var bounds by remember { mutableStateOf<Rect?>(null) }
     var menu by remember { mutableStateOf<Pair<AppInfo, Int>?>(null) }
+    var holding by remember { mutableStateOf<String?>(null) }
     val byPkg = remember(dock) { dock.associateBy { it.pkg } }
 
     // Плашка дока: затемнение и размытие обоев под ней настраиваются
@@ -95,9 +96,11 @@ fun DockRow(dock: List<AppInfo>, menuFor: (AppInfo) -> List<MenuAction>) {
                     }
                     if (first != null && !(EditMode.on && first == 2)) return@awaitEachGesture   // обычный тап или свайп — не наше дело (в режиме правки иконку можно сразу тащить)
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    holding = app.pkg
                     prefetchShortcuts(ctx, app.pkg)
                     var dragging = false
                     var released = false
+                    var menuShown = false
                     var cur = idx
                     try {
                         while (true) {
@@ -122,8 +125,11 @@ fun DockRow(dock: List<AppInfo>, menuFor: (AppInfo) -> List<MenuAction>) {
                                 }
                             }
                         }
-                        if (released && !dragging && !EditMode.on) menu = app to idx
+                        if (released && !dragging && !EditMode.on) {
+                            menu = app to idx; menuShown = true
+                        }
                     } finally {
+                        if (!menuShown) holding = null
                         if (dragging) prefs.dock = order.joinToString("|")
                         dragPkg = null
                     }
@@ -145,7 +151,8 @@ fun DockRow(dock: List<AppInfo>, menuFor: (AppInfo) -> List<MenuAction>) {
                                 scaleY = 1.15f
                             }
                         },
-                    prefs.dockSize, managed = true, inDock = true
+                    prefs.dockSize, managed = true, inDock = true,
+                    lifted = holding == pkg || menu?.first?.pkg == pkg
                 )
             }
         }
@@ -158,8 +165,15 @@ fun DockRow(dock: List<AppInfo>, menuFor: (AppInfo) -> List<MenuAction>) {
             val cw = b.width / order.size.coerceAtLeast(1)
             FloatingMenu(
                 (b.left + (idx + 0.5f) * cw).roundToInt(), b.top.roundToInt(), b.bottom.roundToInt(),
-                { menu = null }
-            ) { AppMenuContent(app, menuFor(app)) { menu = null } }
+                { menu = null; holding = null }
+            ) {
+                val acts = buildList<MenuAction> {
+                    menuFor(app).firstOrNull { it.label == "О приложении" }?.let(::add)
+                    menuFor(app).firstOrNull { it.label == "Убрать из дока" }?.let(::add)
+                    menuFor(app).firstOrNull { it.label == "Удалить" }?.let(::add)
+                }
+                AppMenuContent(app, acts, showShortcuts = false) { menu = null; holding = null }
+            }
         }
     }
 }

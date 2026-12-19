@@ -51,7 +51,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -1052,10 +1051,10 @@ fun LaunchOverlay(l: Launch, all: List<Launch>, a: MainActivity, onDone: () -> U
     val endColor = s.surface
 
     val oneUi = prefs.animsEnabled && prefs.animStyle == "oneui"
-    // Pixel/iOS — мягкая пружина; One UI — короткая быстрая кривая, без «плавания»
+    // Pixel Material 3 Expressive: мягкая пружина для плавного 120 FPS раскрытия
     val openSpec: AnimationSpec<Float> =
         if (oneUi) tween((380 / speed).toInt().coerceAtLeast(80), easing = Motion.OneUiOpen)
-        else spring(dampingRatio = 1f, stiffness = 420f * k, visibilityThreshold = 0.002f)
+        else spring(dampingRatio = 0.62f, stiffness = 280f * k, visibilityThreshold = 0.002f)
     val warp = if (prefs.animsEnabled && prefs.animStyle == "ios") (prefs.animWarp / 100f).coerceIn(0f, 1f) else 0f
     // чем ближе иконка к верху или низу экрана, тем сильнее искривление; у центра окно просто раскрывается со скруглёнными углами
     val edge = run {
@@ -1085,7 +1084,7 @@ fun LaunchOverlay(l: Launch, all: List<Launch>, a: MainActivity, onDone: () -> U
             // прерванное открытие закрывается резко, обычное закрытие — плавнее
             val closeSpec: AnimationSpec<Float> =
                 if (oneUi) tween(((if (l.aborted) 220 else 320) / speed).toInt().coerceAtLeast(60), easing = Motion.OneUiClose)
-                else spring(dampingRatio = 1f, stiffness = (if (l.aborted) 520f else 150f) * k, visibilityThreshold = 0.002f)
+                else spring(dampingRatio = 0.62f, stiffness = 280f * k, visibilityThreshold = 0.002f)
             l.p.animateTo(0f, closeSpec)
             onDone()
         }
@@ -1262,24 +1261,25 @@ fun AppItem(
     /** managed: долгое нажатие и перенос обрабатывает главный экран (HomeGrid), здесь только тап. */
     managed: Boolean = false, hidden: Boolean = false, inDock: Boolean = false,
     /** не null (меню приложений): долгое нажатие и перенос на другую иконку меняют их местами; без переноса по-прежнему открывается меню */
-    drag: DrawerDrag? = null, onSwap: ((String, String) -> Unit)? = null
+    drag: DrawerDrag? = null, onSwap: ((String, String) -> Unit)? = null,
+    /** иконка приподнята при долгом нажатии (управляется главным экраном) */
+    lifted: Boolean = false
 ) {
     val open = LocalOpen.current
     val unlock = LocalUnlock.current
     val launchPkg = LocalLaunchPkg.current
     val src = remember { MutableInteractionSource() }
     val ictx = LocalContext.current
-    val pressed by src.collectIsPressedAsState()
     var touching by remember { mutableStateOf(false) }
-    val activePress = (pressed || touching) && prefs.springIconMorph
+    var held by remember { mutableStateOf(false) }
+    var show by remember { mutableStateOf(false) }
+    val liftedNow = lifted || held || show
     val pressScale = animateFloatAsState(
-        if (activePress) 0.88f else 1f, spring(dampingRatio = 0.62f, stiffness = 320f), label = "press"
-    )
-    val iconMorph = animateFloatAsState(
-        if (activePress) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = 320f), label = "iconMorph"
+        if (liftedNow && prefs.springIconMorph) 1.07f else 1f,
+        spring(dampingRatio = 0.62f, stiffness = 280f),
+        label = "press"
     )
     val haptic = LocalHapticFeedback.current
-    var show by remember { mutableStateOf(false) }
     var rect by remember { mutableStateOf<Rect?>(null) }
     // на случай, если иконка уйдёт с экрана (листание), убираем её прямоугольник из списка целей переноса
     DisposableEffect(app.pkg, drag) { onDispose { drag?.rects?.remove(app.pkg) } }
@@ -1328,6 +1328,7 @@ fun AppItem(
                             if (first == 2) { touching = false; return@awaitEachGesture }
                             // долгое нажатие: дальше палец только тащит иконку (листание шторки не должно срабатывать)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            held = true
                             prefetchShortcuts(ictx, app.pkg)
                             var dragging = false
                             var cancelled = false
@@ -1350,6 +1351,7 @@ fun AppItem(
                                     }
                                 }
                             }
+                            held = false
                             touching = false
                             if (dragging) {
                                 val t = drag.target
@@ -1363,8 +1365,13 @@ fun AppItem(
                         }
                     } else Modifier.combinedClickable(
                         interactionSource = src, indication = null,
-                        onClick = { open(app, iconRect(rect, size, dens)) },
-                        onLongClick = { prefetchShortcuts(ictx, app.pkg); show = true }
+                        onClick = { held = false; open(app, iconRect(rect, size, dens)) },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            held = true
+                            prefetchShortcuts(ictx, app.pkg)
+                            show = true
+                        }
                     )
                 )
                 .padding(vertical = 6.dp),
@@ -1372,10 +1379,11 @@ fun AppItem(
         ) {
             Box(Modifier.graphicsLayer {
                 alpha = if (launchPkg(app.pkg, iconRect(rect, size, dens))) 0f else 1f
+                rotationZ = 0f
                 scaleX = pressScale.value
                 scaleY = pressScale.value
             }) {
-                AppIcon(app, size.dp, morph = { iconMorph.value })
+                AppIcon(app, size.dp)
             }
             if (labels) {
                 Text(
@@ -1395,8 +1403,8 @@ fun AppItem(
             val r = rect
             FloatingMenu(
                 r?.center?.x?.roundToInt() ?: 0, r?.top?.roundToInt() ?: 0, r?.bottom?.roundToInt() ?: 0,
-                { show = false }
-            ) { AppMenuContent(app, menu) { show = false } }
+                { show = false; held = false }
+            ) { AppMenuContent(app, menu) { show = false; held = false } }
         }
     }
 }

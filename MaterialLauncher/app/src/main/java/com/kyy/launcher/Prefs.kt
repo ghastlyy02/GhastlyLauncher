@@ -79,7 +79,7 @@ class Prefs(ctx: Context) {
     }
     var uiStyle by StateProp(sp, "uiStyle", "material")       // material: Material You (формы, без стекла, меню Pixel по долгому нажатию); glass: Liquid Glass (всё жидкое, режим правки как на iOS)
     var glassCorner by StateProp(sp, "glassCorner", 30)       // скругление квадратных значков в теме Liquid Glass, 0..50 % стороны
-    var themeMode by StateProp(sp, "themeMode", "system")   // system/light/dark
+    var themeMode by StateProp(sp, "themeMode", "light")   // по умолчанию нежная светлая небесно-голубая тема; system/light/dark
     var accent by StateProp(sp, "accent", "sky")             // по умолчанию небесно-голубой Material You; system или имя из Palette
     var palette by StateProp(sp, "palette", "tonal")        // стиль палитры Material You
     var contrast by StateProp(sp, "contrast", 0)            // 0..100 %
@@ -91,8 +91,8 @@ class Prefs(ctx: Context) {
     var squareCorner by StateProp(sp, "squareCorner", 8)    // скругление углов квадратной иконки, 0..50 % стороны
     var customShape by StateProp(sp, "customShape", "")     // нарисованная форма иконки: x,y;x,y;... (‰ стороны), см. CustomShape.kt
     var duoMode by StateProp(sp, "duoMode", "off")          // двухцветная палитра: off / same (у всех одинаково) / mix (часть иконок наоборот)
-    var duoPlate by StateProp(sp, "duoPlate", "rgb:FF00E5CC")   // цвет плашки (rgb:AARRGGBB)
-    var duoGlyph by StateProp(sp, "duoGlyph", "rgb:FF003B36")   // цвет значка
+    var duoPlate by StateProp(sp, "duoPlate", "rgb:FFCDE7FF")   // нежная голубая плашка (rgb:AARRGGBB)
+    var duoGlyph by StateProp(sp, "duoGlyph", "rgb:FF0B67A3")   // мягкий небесный акцент
     var iconColor by StateProp(sp, "iconColor", "auto")     // auto, имя из Palette, mono_black/gray/white или rgb:AARRGGBB (свой цвет с прозрачностью)
     var iconSize by StateProp(sp, "iconSize", 56)
     // размер иконок в меню приложений; пока не задан отдельно, равен размеру на главном экране

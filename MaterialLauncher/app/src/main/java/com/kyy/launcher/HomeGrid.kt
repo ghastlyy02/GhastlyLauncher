@@ -163,7 +163,7 @@ fun List<HomeItem>.withAdded(pkg: String, cols: Int): List<HomeItem> {
     return this + HomeItem(freshId(pkg), t.first, t.second, t.third)
 }
 
-const val REMOVE_HOME = "Убрать с экрана"
+const val REMOVE_HOME = "Убрать"
 
 /** Положить иконку (или папку любого размера) в ячейку. Кого она накрыла — тот меняется с ней местами (1×1) или уходит в свободное место. */
 fun List<HomeItem>.placedOnGrid(pkg: String, page: Int, col: Int, row: Int, cols: Int): List<HomeItem> {
@@ -319,6 +319,7 @@ fun HomePage(
     var box by remember { mutableStateOf(IntSize.Zero) }
     var origin by remember { mutableStateOf(Offset.Zero) }
     var drag by remember { mutableStateOf<DragState?>(null) }
+    var holding by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf<Pair<AppInfo, Rect>?>(null) }
     var menuItem by remember { mutableStateOf<HomeItem?>(null) }
     var fmenu by remember { mutableStateOf<Pair<HomeItem, Rect>?>(null) }
@@ -689,13 +690,18 @@ fun HomePage(
                         1 -> { if (diy) selectForDiy(hit, rect); return@awaitEachGesture }
                         3 -> return@awaitEachGesture
                         2 -> if (!diy && !EditMode.on) return@awaitEachGesture   // обычный свайп: страницы листает pager (в режиме правки иконку сразу берём)
-                        else -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); app?.let { prefetchShortcuts(appCtx, it.pkg) } }
+                        else -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (!hit.isFolder && app != null) holding = hit.pkg
+                            app?.let { prefetchShortcuts(appCtx, it.pkg) }
+                        }
                     }
                     if (diy) selected = hit.pkg
 
                     // 2) иконка «взята»: двигаем, пока палец на экране; без движения — меню
                     var dragging = false
                     var released = false
+                    var menuShown = false
                     try {
                         if (first == 2) {
                             dragging = true
@@ -731,10 +737,13 @@ fun HomePage(
                             }
                             prefs.homeItems = list.compacted().encode()
                         } else if (released && !dragging && first == null && !EditMode.on) {
-                            if (hit.isFolder) fmenu = hit to rect else if (app != null) { menuItem = hit; menu = app to rect }
+                            if (hit.isFolder) fmenu = hit to rect else if (app != null) {
+                                menuItem = hit; menu = app to rect; menuShown = true
+                            }
                         }
                     } finally {
                         drag = null
+                        if (!menuShown) holding = null
                     }
                 }
             }
@@ -783,7 +792,8 @@ fun HomePage(
                                 } else if (app != null) {
                                     AppItem(
                                         app, labels, Color.White, emptyList(), Modifier.fillMaxWidth(), iconSize,
-                                        managed = true, hidden = drag?.item?.pkg == item.pkg
+                                        managed = true, hidden = drag?.item?.pkg == item.pkg,
+                                        lifted = holding == item.pkg || menuItem?.pkg == item.pkg
                                     )
                                 }
                             }
@@ -998,24 +1008,20 @@ fun HomePage(
                 (origin.x + r.center.x).roundToInt(),
                 (origin.y + r.top).roundToInt(),
                 (origin.y + r.bottom).roundToInt(),
-                { menu = null }
+                { menu = null; menuItem = null; holding = null }
             ) {
                 val mi = menuItem
-                // «Убрать с экрана» здесь убирает именно эту копию
+                // «Убрать» здесь убирает именно эту копию с экрана
                 // в классическом виде (без меню приложений) единственную иконку убрать нельзя: ей больше негде жить, только копию
-                val canRemove = prefs.drawerEnabled || (mi != null && mi.pkg.contains('#'))
-                val acts = if (mi == null) menuFor(app) else menuFor(app).filter { it.label != REMOVE_HOME } +
-                    (if (canRemove) listOf(MenuAction(Icons.Rounded.Close, REMOVE_HOME, danger = true) {
+                val canRemove = mi != null && (prefs.drawerEnabled || mi.pkg.contains('#'))
+                val acts = if (mi == null) menuFor(app) else buildList<MenuAction> {
+                    menuFor(app).firstOrNull { it.label == "О приложении" }?.let(::add)
+                    if (canRemove) add(MenuAction(Icons.Rounded.Close, REMOVE_HOME, danger = true) {
                         prefs.homeItems = items.filter { it.pkg != mi.pkg }.compacted().encode()
-                    }) else emptyList())
-                if (mi != null) {
-                    SizePicker(
-                        mi, "Размер иконки",
-                        { w, h -> prefs.homeItems = items.resized(mi.pkg, w, h, cols).compacted().encode() },
-                        divider = true
-                    ) { menu = null }
+                    })
+                    menuFor(app).firstOrNull { it.label == "Удалить" }?.let(::add)
                 }
-                AppMenuContent(app, acts) { menu = null }
+                AppMenuContent(app, acts, showShortcuts = false) { menu = null; menuItem = null; holding = null }
             }
         }
     }

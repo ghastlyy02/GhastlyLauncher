@@ -23,15 +23,11 @@ fun rc(base: Int) = RoundedCornerShape((base * prefs.corner / 100f).dp)
 
 fun buildScheme(seed: Int, dark: Boolean, style: String, contrast: Double): ColorScheme {
     val h = Hct.fromInt(seed)
+    // Все дополнительные палитры — мягкие пастельные Material You без кислотных и грубых оттенков.
     val sc: DynamicScheme = when (style) {
-        "fidelity" -> SchemeFidelity(h, dark, contrast)
-        "vibrant" -> SchemeVibrant(h, dark, contrast)
-        "expressive" -> SchemeExpressive(h, dark, contrast)
-        "rainbow" -> SchemeRainbow(h, dark, contrast)
-        "fruit" -> SchemeFruitSalad(h, dark, contrast)
         "neutral" -> SchemeNeutral(h, dark, contrast)
         "mono" -> SchemeMonochrome(h, dark, contrast)
-        else -> SchemeTonalSpot(h, dark, contrast)
+        else -> SchemeTonalSpot(h, dark, contrast * 0.85)
     }
     val p = sc.primaryPalette
     val sp = sc.secondaryPalette
@@ -87,39 +83,39 @@ fun buildScheme(seed: Int, dark: Boolean, style: String, contrast: Double): Colo
 fun skyColorScheme(dark: Boolean): ColorScheme {
     fun c(v: Long) = Color(v)
     return if (dark) darkColorScheme(
-        primary = c(0xFF7DD3FC), onPrimary = c(0xFF00344F),
-        primaryContainer = c(0xFF0E4B6E), onPrimaryContainer = c(0xFFD0ECFF),
-        inversePrimary = c(0xFF0284C7),
-        secondary = c(0xFF67C7F2), onSecondary = c(0xFF00344A),
-        secondaryContainer = c(0xFF164A63), onSecondaryContainer = c(0xFFCDEEFF),
+        primary = c(0xFF8ECAFF), onPrimary = c(0xFF00344F),
+        primaryContainer = c(0xFF004A77), onPrimaryContainer = c(0xFFCDE7FF),
+        inversePrimary = c(0xFF0B67A3),
+        secondary = c(0xFF8ECAFF), onSecondary = c(0xFF00344A),
+        secondaryContainer = c(0xFF1B3A50), onSecondaryContainer = c(0xFFCDE7FF),
         tertiary = c(0xFF9CCBEF), onTertiary = c(0xFF002F46),
         tertiaryContainer = c(0xFF274D66), onTertiaryContainer = c(0xFFD3EBFF),
-        background = c(0xFF0B151D), onBackground = c(0xFFD6E6F2),
-        surface = c(0xFF0B151D), onSurface = c(0xFFD6E6F2),
-        surfaceVariant = c(0xFF2A3B49), onSurfaceVariant = c(0xFFBBCBD8),
-        surfaceDim = c(0xFF0B151D), surfaceBright = c(0xFF263640),
-        surfaceContainerLowest = c(0xFF071017), surfaceContainerLow = c(0xFF101E27),
-        surfaceContainer = c(0xFF14242E), surfaceContainerHigh = c(0xFF1A2D39),
-        surfaceContainerHighest = c(0xFF223744),
+        background = c(0xFF0E151D), onBackground = c(0xFFD6E6F2),
+        surface = c(0xFF0E151D), onSurface = c(0xFFD6E6F2),
+        surfaceVariant = c(0xFF22303E), onSurfaceVariant = c(0xFFBBCBD8),
+        surfaceDim = c(0xFF0E151D), surfaceBright = c(0xFF263640),
+        surfaceContainerLowest = c(0xFF0E151D), surfaceContainerLow = c(0xFF16202B),
+        surfaceContainer = c(0xFF1A2532), surfaceContainerHigh = c(0xFF1F2D3C),
+        surfaceContainerHighest = c(0xFF28394B),
         inverseSurface = c(0xFFD6E6F2), inverseOnSurface = c(0xFF22323D),
         outline = c(0xFF8596A4), outlineVariant = c(0xFF3A4C5A),
         error = c(0xFFFFB4AB), onError = c(0xFF690005),
         errorContainer = c(0xFF93000A), onErrorContainer = c(0xFFFFDAD6)
     ) else lightColorScheme(
-        primary = c(0xFF0284C7), onPrimary = c(0xFFFFFFFF),
-        primaryContainer = c(0xFFD6ECFF), onPrimaryContainer = c(0xFF003355),
-        inversePrimary = c(0xFF7DD3FC),
+        primary = c(0xFF0B67A3), onPrimary = c(0xFFFFFFFF),
+        primaryContainer = c(0xFFCDE7FF), onPrimaryContainer = c(0xFF003355),
+        inversePrimary = c(0xFF8ECAFF),
         secondary = c(0xFF38BDF8), onSecondary = c(0xFF00344F),
         secondaryContainer = c(0xFFDDF3FF), onSecondaryContainer = c(0xFF00344A),
         tertiary = c(0xFF3F88B8), onTertiary = c(0xFFFFFFFF),
         tertiaryContainer = c(0xFFD7ECFF), onTertiaryContainer = c(0xFF00243A),
-        background = c(0xFFF7FAFF), onBackground = c(0xFF0F1D28),
-        surface = c(0xFFF7FAFF), onSurface = c(0xFF0F1D28),
+        background = c(0xFFF3F8FD), onBackground = c(0xFF0F1D28),
+        surface = c(0xFFF3F8FD), onSurface = c(0xFF0F1D28),
         surfaceVariant = c(0xFFDDEAF4), onSurfaceVariant = c(0xFF3F4F5C),
-        surfaceDim = c(0xFFD9E2EA), surfaceBright = c(0xFFF7FAFF),
-        surfaceContainerLowest = c(0xFFFFFFFF), surfaceContainerLow = c(0xFFF1F6FB),
-        surfaceContainer = c(0xFFEBF2F8), surfaceContainerHigh = c(0xFFE4EDF5),
-        surfaceContainerHighest = c(0xFFDDE8F1),
+        surfaceDim = c(0xFFD9E2EA), surfaceBright = c(0xFFF3F8FD),
+        surfaceContainerLowest = c(0xFFF3F8FD), surfaceContainerLow = c(0xFFE5F0FB),
+        surfaceContainer = c(0xFFEDF4FC), surfaceContainerHigh = c(0xFFD8E8F8),
+        surfaceContainerHighest = c(0xFFCFE2F4),
         inverseSurface = c(0xFF28343D), inverseOnSurface = c(0xFFECF3F9),
         outline = c(0xFF6F7F8C), outlineVariant = c(0xFFC2D1DD),
         error = c(0xFFBA1A1A), onError = c(0xFFFFFFFF),

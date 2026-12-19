@@ -198,7 +198,7 @@ fun PixelExpressiveSwitch(
     val s = MaterialTheme.colorScheme
     val thumbOffset by animateDpAsState(
         if (checked) 20.dp else 0.dp,
-        spring(dampingRatio = 0.62f, stiffness = 320f),
+        spring(dampingRatio = 0.54f, stiffness = 280f),
         label = "switchThumb"
     )
     val track by animateColorAsState(
@@ -211,7 +211,7 @@ fun PixelExpressiveSwitch(
     )
     val thumbScale by animateFloatAsState(
         if (checked) 1f else 0.92f,
-        spring(dampingRatio = 0.62f, stiffness = 320f),
+        spring(dampingRatio = 0.54f, stiffness = 280f),
         label = "switchScale"
     )
     val src = remember { MutableInteractionSource() }
@@ -415,7 +415,7 @@ private fun DesktopMenuRow(
     }
 }
 
-/** Меню долгого нажатия на рабочий стол в стиле GhastlyStore + быстрые ссылки на GhastlyStore. */
+/** Чистое меню долгого нажатия на рабочий стол в стиле Google Pixel: обои, виджеты, настройки. */
 @Composable
 fun DesktopExpressiveMenu(
     cx: Int, top: Int, bottom: Int,
@@ -424,7 +424,6 @@ fun DesktopExpressiveMenu(
     onNativeWallpapers: () -> Unit,
     onSettings: () -> Unit
 ) {
-    val ctx = LocalContext.current
     val s = MaterialTheme.colorScheme
     FloatingMenu(cx, top, bottom, onDismiss) {
         Row(
@@ -446,22 +445,12 @@ fun DesktopExpressiveMenu(
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            DesktopMenuRow(Icons.Rounded.Add, "Добавить виджет", "Системные виджеты Android") {
-                onDismiss(); onNativePicker()
-            }
-            DesktopMenuRow(Icons.Rounded.Star, "Виджеты GhastlyStore", "Магазин виджетов") {
-                onDismiss(); GhastlyStoreLauncher.open(ctx, GhastlyStoreLauncher.SECTION_WIDGETS)
-            }
-            DesktopMenuRow(Icons.Rounded.Create, "Обои", "Выбор обоев") {
+            DesktopMenuRow(Icons.Rounded.Create, "Обои и стиль", "Обои и оформление экрана") {
                 onDismiss(); onNativeWallpapers()
             }
-            DesktopMenuRow(Icons.Rounded.Place, "Обои GhastlyStore", "Магазин обоев") {
-                onDismiss(); GhastlyStoreLauncher.open(ctx, GhastlyStoreLauncher.SECTION_WALLPAPERS)
+            DesktopMenuRow(Icons.Rounded.Add, "Виджеты", "Добавить виджет на экран") {
+                onDismiss(); onNativePicker()
             }
-            DesktopMenuRow(Icons.Rounded.Edit, "Иконки GhastlyStore", "Наборы иконок") {
-                onDismiss(); GhastlyStoreLauncher.open(ctx, GhastlyStoreLauncher.SECTION_ICONS)
-            }
-            Spacer(Modifier.height(2.dp))
             DesktopMenuRow(Icons.Rounded.SettingsIcon, "Настройки", "Тема, сетка, анимации и значки") {
                 onDismiss(); onSettings()
             }
@@ -469,7 +458,7 @@ fun DesktopExpressiveMenu(
     }
 }
 
-/** Маленький фирменный призрак Ghastly. */
+/** Маленькое фирменное облачко Скай. */
 @Composable
 fun MiniGhastlyMark(
     size: androidx.compose.ui.unit.Dp,
@@ -480,19 +469,15 @@ fun MiniGhastlyMark(
     Canvas(modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val p = Path().apply {
-            moveTo(w * 0.18f, h * 0.88f)
-            lineTo(w * 0.18f, h * 0.43f)
-            cubicTo(w * 0.18f, h * 0.08f, w * 0.82f, h * 0.08f, w * 0.82f, h * 0.43f)
-            lineTo(w * 0.82f, h * 0.88f)
-            lineTo(w * 0.66f, h * 0.74f)
-            lineTo(w * 0.50f, h * 0.90f)
-            lineTo(w * 0.34f, h * 0.74f)
-            close()
-        }
-        drawPath(p, color)
-        drawCircle(eyeColor, radius = w * 0.065f, center = Offset(w * 0.37f, h * 0.44f))
-        drawCircle(eyeColor, radius = w * 0.065f, center = Offset(w * 0.63f, h * 0.44f))
+        drawCircle(color, radius = w * 0.17f, center = Offset(w * 0.30f, h * 0.62f))
+        drawCircle(color, radius = w * 0.17f, center = Offset(w * 0.70f, h * 0.62f))
+        drawCircle(color, radius = w * 0.22f, center = Offset(w * 0.50f, h * 0.46f))
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.21f, h * 0.54f),
+            size = Size(w * 0.58f, h * 0.28f),
+            cornerRadius = CornerRadius(w * 0.14f, w * 0.14f)
+        )
     }
 }
 

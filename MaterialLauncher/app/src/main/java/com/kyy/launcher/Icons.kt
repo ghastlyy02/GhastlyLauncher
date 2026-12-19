@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -101,7 +104,7 @@ fun themedColors(s: ColorScheme, pkg: String? = null): Pair<Color, Color> {
     }
     val custom = Palette[prefs.iconColor]?.let { Color(it) }
     return when {
-        custom == null -> if (dark) s.onPrimary to s.primary else s.onPrimaryContainer to s.primaryContainer
+        custom == null -> s.onSecondaryContainer to s.secondaryContainer
         dark -> lerp(custom, Color.Black, 0.78f) to lerp(custom, Color.White, 0.30f)
         else -> lerp(custom, Color.Black, 0.55f) to lerp(custom, Color.White, 0.80f)
     }
@@ -380,6 +383,39 @@ fun maskFor(ctx: Context, app: AppInfo): ByteArray {
 fun renderIcon(ctx: Context, app: AppInfo, themed: Boolean, fg: Int, bg: Int): Bitmap {
     val s = ICON_PX
     val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+
+    if (themed) {
+        val d = activityIcon(ctx, app)
+        val adaptive = d as? AdaptiveIconDrawable
+        val hasMono = Build.VERSION.SDK_INT >= 33 && adaptive?.monochrome != null
+        if (!hasMono) {
+            // Обычная цветная иконка в тематическом режиме: деликатная матрица (приглушение + мягкий небесный оттенок)
+            val tmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+            val tc = Canvas(tmp)
+            try {
+                if (adaptive != null) {
+                    drawLayer(adaptive.background, tc, s, s / 4)
+                    drawLayer(adaptive.foreground, tc, s, s / 4)
+                } else {
+                    val pc = plateColor(d, s)
+                    tc.drawColor(pc ?: bg)
+                    drawLegacy(d, tc, s, pc != null, 0.16f)
+                }
+            } catch (_: Throwable) {}
+            val cm = ColorMatrix()
+            cm.setSaturation(0.35f)
+            cm.postConcat(ColorMatrix(floatArrayOf(
+                0.98f, 0f, 0f, 0f, 3f,
+                0f, 0.99f, 0f, 0f, 6f,
+                0f, 0f, 1.02f, 0f, 12f,
+                0f, 0f, 0f, 1f, 0f
+            )))
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(cm) }
+            Canvas(out).drawBitmap(tmp, 0f, 0f, paint)
+            tmp.recycle()
+            return out
+        }
+    }
 
     if (!themed) {
         val d = activityIcon(ctx, app)
