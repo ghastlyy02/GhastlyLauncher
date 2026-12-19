@@ -52,6 +52,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -270,7 +271,7 @@ private fun toggleIconFor(title: String): ImageVector {
     }
 }
 
-/** Кружок с иконкой 40.dp: при включении проворачивается и превращается в волнистую «Печеньку». */
+/** Кружок с иконкой 40.dp: фиксированный размер, плавно превращается в волнистую «Печеньку» (без сжатия и полного оборота). */
 @Composable
 fun ExpressiveToggleIcon(
     icon: ImageVector,
@@ -278,38 +279,39 @@ fun ExpressiveToggleIcon(
     modifier: Modifier = Modifier
 ) {
     val s = MaterialTheme.colorScheme
-    val morph by animateFloatAsState(
+    val progress by animateFloatAsState(
         if (enabled) 1f else 0f,
-        spring(dampingRatio = 0.62f, stiffness = 320f),
-        label = "toggleMorph"
+        spring(dampingRatio = 0.65f, stiffness = 250f),
+        label = "toggleCookie"
     )
-    val spin by animateFloatAsState(
-        if (enabled) 360f else 0f,
-        spring(dampingRatio = 0.62f, stiffness = 320f),
-        label = "toggleSpin"
-    )
-    val shape = remember(morph) { MorphShape(CircleShape, shapeOf("cookie"), morph) }
+    val bg = if (enabled) s.secondaryContainer else s.surfaceContainerHighest
     Box(
-        modifier
-            .size(40.dp)
-            .graphicsLayer {
-                this.shape = shape
-                clip = true
-                rotationZ = spin
-                val sc = 0.94f + 0.06f * morph
-                scaleX = sc
-                scaleY = sc
-            }
-            .background(if (enabled) s.secondaryContainer else s.surfaceContainerHighest),
+        modifier.size(40.dp),
         contentAlignment = Alignment.Center
     ) {
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer { rotationZ = progress * 36f }
+        ) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val baseRadius = size.minDimension / 2f - 2.4.dp.toPx()
+            val amp = progress * 2.2.dp.toPx()
+            val path = Path()
+            val steps = 120
+            for (i in 0..steps) {
+                val theta = 2.0 * PI * i / steps
+                val r = baseRadius + amp * cos(10.0 * theta).toFloat()
+                val x = center.x + r * cos(theta).toFloat()
+                val y = center.y + r * sin(theta).toFloat()
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            drawPath(path, bg)
+        }
         Icon(
             icon,
             contentDescription = null,
             tint = if (enabled) s.onSecondaryContainer else s.onSurfaceVariant,
-            modifier = Modifier
-                .size(21.dp)
-                .graphicsLayer { rotationZ = -spin }
+            modifier = Modifier.size(21.dp)
         )
     }
 }
@@ -437,7 +439,7 @@ fun DesktopExpressiveMenu(
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                "GhastlyLauncher",
+                "Скай лаунчер",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = s.primary
@@ -536,7 +538,7 @@ fun GhastlyAtAGlance(modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                "Ghastly At a Glance",
+                "Скай At a Glance",
                 style = MaterialTheme.typography.labelSmall,
                 color = s.onSurfaceVariant,
                 fontSize = 10.sp

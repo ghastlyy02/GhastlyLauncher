@@ -561,10 +561,10 @@ fun AboutPage() {
                 },
             contentAlignment = Alignment.Center
         ) {
-            Text("M", fontSize = 84.sp, fontWeight = FontWeight.Black, color = s.onPrimaryContainer)
+            Text("С", fontSize = 84.sp, fontWeight = FontWeight.Black, color = s.onPrimaryContainer)
         }
         Spacer(Modifier.height(24.dp))
-        Text("GhastlyLauncher", style = MaterialTheme.typography.headlineMedium, color = s.onSurface, textAlign = TextAlign.Center)
+        Text("Скай лаунчер", style = MaterialTheme.typography.headlineMedium, color = s.onSurface, textAlign = TextAlign.Center)
         if (version != null) {
             Spacer(Modifier.height(8.dp))
             Text(
@@ -580,12 +580,9 @@ fun AboutPage() {
             Text("Что-то может работать нестабильно", style = MaterialTheme.typography.bodyMedium, color = s.onSurfaceVariant)
         }
         item {
-            Text("Автор", style = MaterialTheme.typography.titleMedium, color = s.onSurface)
-            Text("@kyyrick", style = MaterialTheme.typography.bodyMedium, color = s.primary, fontWeight = FontWeight.Bold)
-        }
-        item {
+            Text("О лаунчере", style = MaterialTheme.typography.titleMedium, color = s.onSurface)
             Text(
-                "Лаунчер не является копией лаунчера от m3 boss",
+                "Скай лаунчер — лёгкий лаунчер в стиле Google Pixel Material 3 Expressive с небесно-голубой темой",
                 style = MaterialTheme.typography.bodyMedium, color = s.onSurfaceVariant
             )
         }
@@ -643,7 +640,7 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
                 ) { Icon(if (isDef) Icons.Rounded.Check else Icons.Rounded.Home, null, tint = s.onPrimary) }
                 Spacer(Modifier.width(18.dp))
                 Column {
-                    Text("GhastlyLauncher", style = MaterialTheme.typography.titleLarge, color = s.onPrimary, fontWeight = FontWeight.Bold)
+                    Text("Скай лаунчер", style = MaterialTheme.typography.titleLarge, color = s.onPrimary, fontWeight = FontWeight.Bold)
                     Text(
                         if (isDef) "Ваш рабочий стол" else "Сейчас не основной",
                         style = MaterialTheme.typography.bodyMedium, color = s.onPrimary.copy(alpha = .85f)
@@ -671,11 +668,11 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
         Text("Открыть GhastlyStore", fontWeight = FontWeight.Bold)
     }
 
-    Section("Ghastly")
+    Section("Скай")
     SettingsGroup {
         toggle(
-            "Ghastly At a Glance", prefs.ghastlyGlance,
-            "Дата и фирменный мини-призрак Ghastly сверху на рабочем столе"
+            "Скай At a Glance", prefs.ghastlyGlance,
+            "Дата и фирменное мини-облачко Скай сверху на рабочем столе"
         ) { prefs.ghastlyGlance = it }
         toggle(
             "Волнистая линия над доком", prefs.wavyDockLine,
@@ -737,11 +734,11 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
             prefs.welcomeDone = false
             try { a.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
         }
-        nav(null, "M", "cookie", 1, "О лаунчере", "Версия, автор") { go("about") }
+        nav(null, "M", "cookie", 1, "О лаунчере", "Версия и описание") { go("about") }
     }
 
     Text(
-        "GhastlyLauncher" + if (version != null) " · $version" else "",
+        "Скай лаунчер" + if (version != null) " · $version" else "",
         style = MaterialTheme.typography.bodySmall, color = s.onSurfaceVariant,
         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 28.dp)
     )
@@ -1133,7 +1130,7 @@ fun ProfilesPage() {
                 ctx.contentResolver.openInputStream(uri)?.use { org.json.JSONObject(it.readBytes().toString(Charsets.UTF_8)) }
             }.getOrNull()
             if (j != null && SettingsIO.isValid(j)) importJson = j
-            else Toast.makeText(ctx, "Это не файл настроек GhastlyLauncher", Toast.LENGTH_LONG).show()
+            else Toast.makeText(ctx, "Это не файл настроек Скай лаунчер", Toast.LENGTH_LONG).show()
         }
     }
 

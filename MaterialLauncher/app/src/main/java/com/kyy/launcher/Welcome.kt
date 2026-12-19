@@ -154,7 +154,7 @@ private fun GreetingStep(onDone: () -> Unit) {
             Modifier.align(Alignment.TopCenter).systemBarsPadding().padding(top = 24.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("GhastlyLauncher", color = sc.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Скай лаунчер", color = sc.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
             Text(
                 "beta", color = sc.onSecondaryContainer, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,

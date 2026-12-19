@@ -80,7 +80,7 @@ class Prefs(ctx: Context) {
     var uiStyle by StateProp(sp, "uiStyle", "material")       // material: Material You (формы, без стекла, меню Pixel по долгому нажатию); glass: Liquid Glass (всё жидкое, режим правки как на iOS)
     var glassCorner by StateProp(sp, "glassCorner", 30)       // скругление квадратных значков в теме Liquid Glass, 0..50 % стороны
     var themeMode by StateProp(sp, "themeMode", "system")   // system/light/dark
-    var accent by StateProp(sp, "accent", "system")         // system или имя из Palette
+    var accent by StateProp(sp, "accent", "sky")             // по умолчанию небесно-голубой Material You; system или имя из Palette
     var palette by StateProp(sp, "palette", "tonal")        // стиль палитры Material You
     var contrast by StateProp(sp, "contrast", 0)            // 0..100 %
     var corner by StateProp(sp, "corner", 100)              // скругление углов 0..100 %
@@ -194,6 +194,7 @@ class Prefs(ctx: Context) {
 }
 
 val Palette: Map<String, Long> = linkedMapOf(
+    "sky" to 0xFF0284C7,
     "blue" to 0xFF4285F4,
     "red" to 0xFFEA4335,
     "green" to 0xFF34A853,
