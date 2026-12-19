@@ -54,15 +54,14 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /**
- * «Настроить» из режима правки, как на iOS: плавающая стеклянная панель: вид значков (обычные / тёмные / стекло / оттенок),
- * размер, скругление, подписи. Настройки самого стекла (прозрачность, деформация, картинка) только в настройках → «Материал стекла».
+ * «Настроить»: плавающая панель Pixel Material 3 Expressive — вид значков (обычные / тёмные),
+ * размер, скругление и подписи. Матовый контейнер без стеклянных эффектов.
  */
 @Composable
 fun CustomizeSheet(onSettings: () -> Unit = {}, onClose: () -> Unit) {
     val s = MaterialTheme.colorScheme
-    val glassOk = liquidSupported()
     val shape = RoundedCornerShape(34.dp)
-    val mode = if (prefs.iconStyle in listOf("default", "dark", "clear", "tint")) prefs.iconStyle else "clear"
+    val mode = if (prefs.iconStyle == "dark") "dark" else "default"
     // тап в любом месте вне панели закрывает «Настроить»
     Box(
         Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } },
@@ -89,42 +88,19 @@ fun CustomizeSheet(onSettings: () -> Unit = {}, onClose: () -> Unit) {
                 // скругление углов значков: отдельный ползунок (0 — квадрат, 50 — круг)
                 SheetSlider("Скругление углов", "${prefs.glassCorner}%", prefs.glassCorner.toFloat(), 0f..50f) { prefs.glassCorner = it.roundToInt() }
 
-                // вид значков: обычные / тёмные / стекло / оттенок
+                // вид значков: обычные / тёмные
                 Label("Значки")
                 Seg(
-                    if (glassOk) listOf("default" to "Обычные", "dark" to "Тёмные", "clear" to "Стекло", "tint" to "Оттенок")
-                    else listOf("default" to "Обычные", "dark" to "Тёмные"),
-                    if (!glassOk && mode in listOf("clear", "tint")) "default" else mode
-                ) {
-                    prefs.iconStyle = it
-                    if (it == "clear") { prefs.iconGlassOn = true; prefs.iconGlassColor = "wall" }
-                    if (it == "tint") prefs.iconGlassOn = true
-                }
+                    listOf("default" to "Обычные", "dark" to "Тёмные"),
+                    mode
+                ) { prefs.iconStyle = it }
                 Text(
                     when (mode) {
-                        "default" -> "Обычные значки приложений в квадратной плитке, без стекла"
-                        "dark" -> "Тёмная плитка, значок в родных цветах"
-                        "clear" -> "Liquid Glass-плитка, значки сохраняют родные цвета"
-                        else -> "Liquid Glass-плитка и значки одного выбранного оттенка"
+                        "default" -> "Обычные значки приложений в матовой плитке Material You"
+                        else -> "Тёмная плитка, значок в родных цветах"
                     },
                     color = s.onSurfaceVariant, fontSize = 12.sp
                 )
-                if (!glassOk) Text(
-                    "Стеклянные значки работают на Android 13 и новее.",
-                    color = s.onSurfaceVariant, fontSize = 13.sp
-                )
-
-                if (glassOk && mode == "tint") {
-                    val hue = prefs.tintHue.coerceIn(0, 360)
-                    val sat = prefs.tintSat.coerceIn(0, 100)
-                    val pure = Color.hsv(hue.toFloat(), 1f, 1f)
-                    GradientSlider(
-                        hue / 360f, (0..6).map { Color.hsv(it * 60f, 1f, 1f) }, pure
-                    ) { prefs.tintHue = (it * 360f).roundToInt() }
-                    GradientSlider(
-                        sat / 100f, listOf(Color.White, pure), Color.hsv(hue.toFloat(), sat / 100f, 1f)
-                    ) { prefs.tintSat = (it * 100f).roundToInt() }
-                }
 
                 // размер, скругление, подписи
                 SheetSlider("Размер значков", "${prefs.iconSize}", prefs.iconSize.toFloat(), 40f..100f) {
@@ -138,12 +114,8 @@ fun CustomizeSheet(onSettings: () -> Unit = {}, onClose: () -> Unit) {
         }
         val m = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp)
             .pointerInput(Unit) { detectTapGestures { } }   // тапы по самой панели не закрывают её
-        // сама панель — стекло (Android 13+), иначе плотная плашка
-        if (glassOk) GlassPlate(
-            shape, s.surfaceContainerHigh, true, prefs.glassTransp, 0, "mono_black", m,
-            Alignment.TopStart, folderLiquid()
-        ) { inner() }
-        else Surface(shape = shape, color = s.surfaceContainerHigh.copy(alpha = .96f), modifier = m) { inner() }
+        // матовая Pixel-панель
+        Surface(shape = shape, color = s.surfaceContainerHigh, modifier = m) { inner() }
     }
 }
 

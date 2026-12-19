@@ -168,24 +168,6 @@ fun SettingsGroup(build: GroupBuilder.() -> Unit) {
     val g = GroupBuilder().apply(build)
     val big = 24.dp
     val small = 6.dp
-    if (glassUi()) {
-        // тема Liquid Glass: вся группа одной стеклянной плашкой, строки разделены тонкой линией
-        GlassOr(RoundedCornerShape(big), s.surfaceContainer, Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth()) {
-                for (i in 0 until g.count) {
-                    val r = g.rowAt(i)
-                    val oc = r.onClick
-                    if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(Color.White.copy(alpha = .10f)))
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .then(if (oc != null) Modifier.clickable(onClick = oc) else Modifier)
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
-                    ) { r.content(this) }
-                }
-            }
-        }
-        return
-    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (i in 0 until g.count) {
             val r = g.rowAt(i)
@@ -453,7 +435,7 @@ fun PageScaffold(
     val s = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxSize()
-            .then(if (glassUi()) Modifier else Modifier.background(s.background))
+            .background(s.background)
     ) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding()
@@ -489,7 +471,6 @@ fun PageScaffold(
 
 private fun pageTitle(p: String) = when (p) {
     "colors" -> "Тема"
-    "glass" -> "Материал стекла"
     "fonts" -> "Шрифты"
     "ipack" -> "Пакет значков"
     "ishape" -> "Форма значков"
@@ -512,8 +493,7 @@ private fun pageTitle(p: String) = when (p) {
 fun SettingsScreen(a: SettingsActivity) {
     var page by rememberSaveable { mutableStateOf("main") }
     BackHandler(page != "main") { page = "main" }
-    Surface(Modifier.fillMaxSize(), color = if (glassUi()) Color.Transparent else MaterialTheme.colorScheme.background) {
-        if (glassUi()) GlassBackdrop(Modifier.fillMaxSize(), dim = .5f)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         AnimatedContent(
             targetState = page,
             transitionSpec = {
@@ -534,12 +514,11 @@ fun SettingsScreen(a: SettingsActivity) {
             ) {
                 when (p) {
                     "colors" -> ColorsPage()
-                    "glass" -> if (glassUi()) GlassPage()
                     "fonts" -> FontsPage()
-                    "ipack" -> if (!glassUi()) IconsPage("pack")
-                    "ishape" -> if (!glassUi()) IconsPage("shape")
-                    "icolor" -> if (!glassUi()) IconsPage("color")
-                    "isize" -> if (!glassUi()) IconsPage("size")
+                    "ipack" -> IconsPage("pack")
+                    "ishape" -> IconsPage("shape")
+                    "icolor" -> IconsPage("color")
+                    "isize" -> IconsPage("size")
                     "grid" -> HomeSettingsPage("grid")
                     "dock" -> HomeSettingsPage("dock")
                     "search" -> HomeSettingsPage("search")
@@ -681,6 +660,17 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
         }
     }
 
+    // Быстрая кнопка перехода в GhastlyStore (виджеты .kwgt, обои и иконки)
+    FilledTonalButton(
+        onClick = { GhastlyStoreLauncher.open(ctx) },
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 18.dp).height(56.dp)
+    ) {
+        Icon(Icons.Rounded.Star, null, Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Открыть GhastlyStore", fontWeight = FontWeight.Bold)
+    }
+
     Section("Ghastly")
     SettingsGroup {
         toggle(
@@ -722,22 +712,17 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
 
     Section("Оформление")
     SettingsGroup {
-        nav(Icons.Rounded.Create, null, "cookie", 0, "Тема", if (glassUi()) "Сейчас Liquid Glass" else "Сейчас Material You: акцент, палитра, контраст") { go("colors") }
-        if (glassUi()) nav(null, "Ж", "scallop", 2, "Материал стекла", "Прозрачность, деформация, картинка") { go("glass") }
+        nav(Icons.Rounded.Create, null, "cookie", 0, "Тема", "Material 3 Expressive: акцент, палитра, контраст") { go("colors") }
         nav(null, "Aa", "flower", 1, "Шрифты", "Гарнитура и жирность") { go("fonts") }
-        nav(Icons.Rounded.PlayArrow, null, "clover", 0, "Анимации", "Запуск приложений, разблокировка") { go("anim") }
+        nav(Icons.Rounded.PlayArrow, null, "clover", 0, "Анимации", "Pixel-запуск приложений и разблокировка") { go("anim") }
     }
-    if (glassUi()) HintText("Значки Liquid Glass настраиваются в режиме правки: зажмите пустое место на рабочем столе и нажмите «Настроить».")
 
-    // в Liquid Glass значки настраиваются в «Настроить», отдельных страниц нет
-    if (!glassUi()) {
-        Section("Значки")
-        SettingsGroup {
-            nav(Icons.Rounded.Star, null, "scallop", 2, "Пакет значков", "Системные, тематические, наборы") { go("ipack") }
-            nav(null, "Ф", "cookie", 1, "Форма значков", "Форма, скругление, своя форма") { go("ishape") }
-            nav(null, "Ц", "flower", 0, "Цвет значков", "Цвет, двухцветная палитра") { go("icolor") }
-            nav(null, "Р", "clover", 2, "Размер и подписи", "Размер на экране и в меню") { go("isize") }
-        }
+    Section("Значки")
+    SettingsGroup {
+        nav(Icons.Rounded.Star, null, "scallop", 2, "Пакет значков", "Системные, тематические, наборы") { go("ipack") }
+        nav(null, "Ф", "cookie", 1, "Форма значков", "Форма, скругление, своя форма") { go("ishape") }
+        nav(null, "Ц", "flower", 0, "Цвет значков", "Цвет, двухцветная палитра") { go("icolor") }
+        nav(null, "Р", "clover", 2, "Размер и подписи", "Размер на экране и в меню") { go("isize") }
     }
 
     Section("Приложения")
@@ -765,86 +750,31 @@ fun MainPage(a: SettingsActivity, go: (String) -> Unit) {
 @Composable
 fun ColorsPage() {
     ThemePreview()
-    Section("Тема приложения")
+    Section("Тема")
     SettingsGroup {
-        block("Стиль") {
-            ConnectedChoice(listOf("material" to "Material You", "glass" to "Liquid Glass"), prefs.uiStyle) { applyUiStyle(it) }
+        block("Режим") {
+            ConnectedChoice(listOf("system" to "Системная", "light" to "Светлая", "dark" to "Тёмная"), prefs.themeMode) { prefs.themeMode = it }
         }
-        item {
-            HintText(
-                if (glassUi()) "Всё жидкое: док, папки, значки, поиск, меню приложений и окна. Значки квадратные. Стекло настраивается в «Материал стекла», значки: зажмите пустое место на рабочем столе и нажмите «Настроить»."
-                else "Material You: цвета темы, разные формы значков и папок, размеры. Жидкого стекла нет. Зажать пустое место: меню как на Pixel."
-            )
+        block("Акцентный цвет") {
+            ColorDots(prefs.accent, "system", "Material You") { prefs.accent = it }
         }
     }
-    // Material You и Liquid Glass не смешиваются: цвета, палитра и формы есть только в Material You
-    if (!glassUi()) {
-        Section("Тема")
-        SettingsGroup {
-            block("Режим") {
-                ConnectedChoice(listOf("system" to "Системная", "light" to "Светлая", "dark" to "Тёмная"), prefs.themeMode) { prefs.themeMode = it }
-            }
-            block("Акцентный цвет") {
-                ColorDots(prefs.accent, "system", "Material You") { prefs.accent = it }
-            }
+    Section("Палитра")
+    SettingsGroup {
+        block("Стиль палитры") {
+            WrapChips(
+                listOf(
+                    "tonal" to "Тональный", "fidelity" to "Точный", "vibrant" to "Яркий",
+                    "expressive" to "Выразительный", "rainbow" to "Радужный", "fruit" to "Фруктовый",
+                    "neutral" to "Нейтральный", "mono" to "Монохромный"
+                ), prefs.palette
+            ) { prefs.palette = it }
         }
-        Section("Палитра")
-        SettingsGroup {
-            block("Стиль палитры") {
-                WrapChips(
-                    listOf(
-                        "tonal" to "Тональный", "fidelity" to "Точный", "vibrant" to "Яркий",
-                        "expressive" to "Выразительный", "rainbow" to "Радужный", "fruit" to "Фруктовый",
-                        "neutral" to "Нейтральный", "mono" to "Монохромный"
-                    ), prefs.palette
-                ) { prefs.palette = it }
-            }
-            slider("Контраст", "${prefs.contrast}%", prefs.contrast.toFloat(), 0f..100f) { prefs.contrast = it.toInt() }
-        }
-        Section("Формы")
-        SettingsGroup {
-            slider("Скругление углов", "${prefs.corner}%", prefs.corner.toFloat(), 0f..100f) { prefs.corner = it.toInt() }
-        }
+        slider("Контраст", "${prefs.contrast}%", prefs.contrast.toFloat(), 0f..100f) { prefs.contrast = it.toInt() }
     }
-}
-
-@Composable
-fun GlassPage() {
-    val ctx = LocalContext.current
-    var glassRev by remember { mutableIntStateOf(0) }
-    val glassPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            val ok = saveGlassPicture(ctx, uri)
-            glassRev++
-            Toast.makeText(ctx, if (ok) "Картинка для стекла выбрана" else "Не удалось загрузить изображение", Toast.LENGTH_SHORT).show()
-        }
-    }
-    run {
-        Section("Материал стекла")
-        SettingsGroup {
-            slider("Прозрачность", "${prefs.glassTransp}%", prefs.glassTransp.toFloat(), 0f..100f) { prefs.glassTransp = it.toInt() }
-            if (prefs.iconStyle == "clear" || prefs.iconStyle == "tint") {
-                slider("Прозрачность значков", "${prefs.iconGlassTransp}%", prefs.iconGlassTransp.toFloat(), 0f..100f) { prefs.iconGlassTransp = it.toInt() }
-                slider("Жидкость значков", "${prefs.iconGlassLiquid}%", prefs.iconGlassLiquid.toFloat(), 0f..100f) { prefs.iconGlassLiquid = it.toInt() }
-            }
-            slider("Деформация краёв", "${prefs.glassBend}%", prefs.glassBend.toFloat(), 0f..100f) { prefs.glassBend = it.toInt() }
-            slider("Размытие краёв", "${prefs.glassEdge}%", prefs.glassEdge.toFloat(), 0f..100f) { prefs.glassEdge = it.toInt() }
-            toggle("Рефракция", prefs.glassRefractOn, "Радужные блики по краям, увеличение и жидкое искажение внутри") { prefs.glassRefractOn = it }
-            if (prefs.glassRefractOn) slider("Сила рефракции", "${prefs.glassRefract}%", prefs.glassRefract.toFloat(), 0f..150f) { prefs.glassRefract = it.toInt() }
-            item {
-                HintText(
-                    if (Build.VERSION.SDK_INT >= 33) "Одни настройки на всё стекло: док, папки, поиск, меню и окна. Прозрачность 100% даёт чистое стекло без затемнения."
-                    else "Шейдерное стекло работает на Android 13 и новее. На вашей версии рисуется обычное размытие с бликами."
-                )
-            }
-            item {
-                val has = remember(glassRev) { WallSnap.hasSaved(ctx) }
-                Text("Сейчас внутри стекла " + if (has) "ваша картинка" else "узор из цветов обоев", style = MaterialTheme.typography.bodyMedium)
-                HintText("Выберите чёткое фото, лучше то же, что стоит на обоях до размытия.")
-            }
-            action("Выбрать картинку", "Чёткое фото, которое будет внутри стекла") { glassPick.launch("image/*") }
-            if (WallSnap.hasSaved(ctx)) action("Сбросить картинку") { WallSnap.clearSaved(ctx); glassRev++ }
-        }
+    Section("Формы")
+    SettingsGroup {
+        slider("Скругление углов", "${prefs.corner}%", prefs.corner.toFloat(), 0f..100f) { prefs.corner = it.toInt() }
     }
 }
 
@@ -1037,29 +967,8 @@ fun AnimPage() {
         slider("Пауза перед открытием", "${prefs.openDelay} мс", prefs.openDelay.toFloat(), 0f..2000f) {
             prefs.openDelay = (it / 100f).toInt() * 100
         }
-        block(
-            "Стиль анимации",
-            "Pixel — иконка плавно раскрывается в окно. iOS 27 — у иконок сверху и снизу окно вытекает изогнутой трапецией. " +
-                "One UI — быстрое окно-капсула со скруглёнными углами, как на Samsung"
-        ) {
-            ConnectedChoice(
-                listOf("pixel" to "Pixel", "ios" to "iOS 27", "oneui" to "One UI"),
-                if (prefs.animStyle == "ios" || prefs.animStyle == "oneui") prefs.animStyle else "pixel"
-            ) { prefs.animStyle = it }
-        }
-        if (prefs.animStyle == "ios") slider(
-            "Искривление окна", if (prefs.animWarp == 0) "выкл." else "${prefs.animWarp}%", prefs.animWarp.toFloat(), 0f..100f
-        ) { prefs.animWarp = (it / 5f).toInt() * 5 }
-        if (prefs.animStyle == "oneui") {
-            toggle(
-                "Зум иконок", prefs.animIconZoom,
-                "Иконки и док слегка увеличиваются, пока приложение открывается"
-            ) { prefs.animIconZoom = it }
-            toggle(
-                "Зум обоев", prefs.animWallZoom,
-                if (Build.VERSION.SDK_INT >= 33) "Обои слегка отдаляются при открытии. Работает не со всеми обоями"
-                else "Обои слегка отдаляются при открытии · нужен Android 13+"
-            ) { prefs.animWallZoom = it }
+        item {
+            HintText("Pixel-анимация: иконка плавно раскрывается пружиной в окно приложения.")
         }
         toggle(
             "Углы окна как у экрана", prefs.animCornerAuto,
@@ -1138,14 +1047,12 @@ fun HomeSettingsPage(part: String) {
         Section("Док")
         SettingsGroup {
             slider("Размер дока", "${prefs.dockSize} dp", prefs.dockSize.toFloat(), 36f..100f) { prefs.dockSize = it.toInt() }
-            if (!glassUi()) toggle("Фон дока", prefs.dockBg) { prefs.dockBg = it }
-            if (prefs.dockBg || glassUi()) {
+            toggle("Фон дока", prefs.dockBg) { prefs.dockBg = it }
+            if (prefs.dockBg) {
                 slider("Ширина дока", "${prefs.dockWidth}%", prefs.dockWidth.toFloat(), 40f..100f) { prefs.dockWidth = it.toInt() }
                 slider("Скругление углов", "${prefs.dockRadius} dp", prefs.dockRadius.toFloat(), 0f..60f) { prefs.dockRadius = it.toInt() }
-                if (!glassUi()) {
-                    slider("Затемнение дока", "${prefs.dockDim}%", prefs.dockDim.toFloat(), 0f..100f) { prefs.dockDim = it.toInt() }
-                    slider("Размытие дока", "${prefs.dockBlur}%", prefs.dockBlur.toFloat(), 0f..100f) { prefs.dockBlur = it.toInt() }
-                }
+                slider("Затемнение дока", "${prefs.dockDim}%", prefs.dockDim.toFloat(), 0f..100f) { prefs.dockDim = it.toInt() }
+                slider("Размытие дока", "${prefs.dockBlur}%", prefs.dockBlur.toFloat(), 0f..100f) { prefs.dockBlur = it.toInt() }
             }
         }
     }
@@ -1175,7 +1082,7 @@ fun HomeSettingsPage(part: String) {
                         if (prefs.qsbStyle == "custom")
                             "Своя строка открывает поиск Google по нажатию. Размытие рисуется по копии обоев (Android 12+); если обои прочитать нельзя, будет просто прозрачная подкраска."
                         else
-                            "Фон настоящего виджета Google рисует приложение Google, лаунчер не может менять его цвет и стекло. Здесь доступна только прозрачность всего виджета. Для цвета выберите «Своя».")
+                            "Фон настоящего виджета Google рисует приложение Google, лаунчер не может менять его цвет и форму. Здесь доступна только прозрачность всего виджета. Для цвета выберите «Своя».")
                 }
             }
             action("Добавить виджет поиска заново", "Откройте главный экран после нажатия: лаунчер запросит разрешение на виджет") {
@@ -1226,7 +1133,7 @@ fun ProfilesPage() {
                 ctx.contentResolver.openInputStream(uri)?.use { org.json.JSONObject(it.readBytes().toString(Charsets.UTF_8)) }
             }.getOrNull()
             if (j != null && SettingsIO.isValid(j)) importJson = j
-            else Toast.makeText(ctx, "Это не файл настроек Material Launcher", Toast.LENGTH_LONG).show()
+            else Toast.makeText(ctx, "Это не файл настроек GhastlyLauncher", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1343,7 +1250,7 @@ fun LockSettingsPage() {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 LockPreview(Modifier.fillMaxWidth(.62f).aspectRatio(9f / 19.5f))
             }
-            HintText("Тяните часы пальцем в любое место, щипком меняйте размер. Шрифт «Растяжимый» тянется по высоте, как на iOS 26: тяните белую полоску под часами вниз. Остальные шрифты не растягиваются.")
+            HintText("Тяните часы пальцем в любое место, щипком меняйте размер. Шрифт и расположение выбираются ниже.")
         }
         block("Стиль часов") {
             ConnectedChoice(listOf("stack" to "Столбиком (Pixel)", "line" to "В строку"), prefs.lockClockStyle) { prefs.lockClockStyle = it }
@@ -1354,10 +1261,7 @@ fun LockSettingsPage() {
         }
         toggle("Дата под часами", prefs.lockDate) { prefs.lockDate = it }
         slider("Размер часов", "${prefs.lockClockScale}%", prefs.lockClockScale.toFloat(), 30f..300f) { prefs.lockClockScale = it.toInt() }
-        if (prefs.lockClockFont == "ios") {
-            slider("Растяжение по высоте", "${prefs.lockClockStretch}%", prefs.lockClockStretch.toFloat(), 100f..300f) { prefs.lockClockStretch = it.toInt() }
-        }
-        action("Вернуть часы на место") { prefs.lockClockX = 500; prefs.lockClockY = 230; prefs.lockClockScale = 100; prefs.lockClockGap = 70; prefs.lockClockStretch = 100 }
+        action("Вернуть часы на место") { prefs.lockClockX = 500; prefs.lockClockY = 230; prefs.lockClockScale = 100; prefs.lockClockGap = 70 }
     }
 
     Section("Виджеты и ярлыки")

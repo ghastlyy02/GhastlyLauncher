@@ -41,8 +41,8 @@ import kotlin.math.min
  */
 class LiquidParams(val edge: Int, val bend: Int, val refract: Int)
 
-/** Тема «Liquid Glass»: всё в стекле, без плашек Material. */
-fun glassUi() = prefs.uiStyle == "glass"
+/** GhastlyLauncher использует только чистый Google Pixel Material 3 Expressive; Liquid Glass полностью отключён. */
+fun glassUi(): Boolean = false
 
 /** Подложка внутренних плиток на стеклянных панелях; в Material остаётся цвет темы. */
 fun glassFill(c: Color): Color = if (glassUi()) Color.White.copy(alpha = .12f) else c

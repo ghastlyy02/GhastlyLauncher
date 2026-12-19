@@ -7,7 +7,7 @@ android {
     namespace = "com.kyy.launcher"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.kyy.launcher"
+        applicationId = "com.ghastly.launcher"
         minSdk = 26
         targetSdk = 34
         versionCode = 23

@@ -219,8 +219,7 @@ fun WelcomeScreen(apps: List<AppInfo>, onDone: (List<String>) -> Unit) {
     val classic = !prefs.drawerEnabled
     BackHandler(step > 0) {
         step = when (step) {
-            4 -> 2
-            3 -> if (prefs.uiStyle == "glass") 4 else 2
+            3 -> 2
             2 -> if (classic) 0 else 1
             else -> step - 1
         }
@@ -239,12 +238,8 @@ fun WelcomeScreen(apps: List<AppInfo>, onDone: (List<String>) -> Unit) {
                     },
                     onNext = { step = 2 }
                 )
-                // выбрали Liquid Glass — предлагаем картинку для стекла (можно пропустить)
-                2 -> ThemeStep {
-                    if (prefs.uiStyle == "glass") step = 4
-                    else if (classic) onDone(emptyList()) else step = 3
-                }
-                4 -> GlassPictureStep { if (classic) onDone(emptyList()) else step = 3 }
+                // Material 3 Expressive: сразу переходим к подсказке по рабочему столу
+                2 -> HowToStep { onDone(picked) }
                 else -> HowToStep { onDone(picked) }
             }
         }
@@ -323,116 +318,6 @@ private fun PickAppsStep(apps: List<AppInfo>, picked: List<String>, onToggle: (S
             }
         }
         PillButton(if (picked.isEmpty()) "Пропустить" else "Далее", onNext)
-    }
-}
-
-/** Шаг: выбор темы. Liquid Glass — всё жидкое; Material You — цвета и формы Material. Выбор сразу меняет оформление экрана. */
-@Composable
-private fun ThemeStep(onNext: () -> Unit) {
-    val sc = MaterialTheme.colorScheme
-    val glass = prefs.uiStyle == "glass"
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(24.dp))
-        Text("Выберите тему", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = sc.onSurface)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Это можно поменять потом в настройках: «Цвета и тема».",
-            style = MaterialTheme.typography.bodyMedium, color = sc.onSurfaceVariant
-        )
-        Spacer(Modifier.height(20.dp))
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ThemeCard("Material You", "Цвета системы, разные формы значков и папок. Зажми пустое место: меню как на Pixel.", false, !glass, Modifier.weight(1f)) {
-                applyUiStyle("material")
-            }
-            ThemeCard("Liquid Glass", "Всё жидкое: стеклянные квадратные значки, папки и док. Правка экрана как на iOS.", true, glass, Modifier.weight(1f)) {
-                applyUiStyle("glass")
-            }
-        }
-        PillButton("Далее", onNext)
-    }
-}
-
-/** Шаг после выбора Liquid Glass: картинка, которая будет внутри стекла. Можно пропустить, тогда стекло берёт цвета обоев. */
-@Composable
-private fun GlassPictureStep(onNext: () -> Unit) {
-    val sc = MaterialTheme.colorScheme
-    val ctx = LocalContext.current
-    var chosen by remember { mutableStateOf(WallSnap.hasSaved(ctx)) }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            val ok = saveGlassPicture(ctx, uri)
-            chosen = ok || WallSnap.hasSaved(ctx)
-            android.widget.Toast.makeText(
-                ctx, if (ok) "Картинка для стекла выбрана" else "Не удалось загрузить изображение", android.widget.Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(24.dp))
-        Text("Картинка для стекла", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = sc.onSurface)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Выберите чёткое фото, лучше то же, что стоит на обоях: оно будет видно внутри стекла и преломляться на краях. " +
-                "Можно пропустить, тогда стекло возьмёт цвета обоев. Поменять картинку потом можно в «Настроить».",
-            style = MaterialTheme.typography.bodyMedium, color = sc.onSurfaceVariant
-        )
-        Spacer(Modifier.height(24.dp))
-        Box(
-            Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(sc.secondaryContainer)
-                .clickable { pick.launch("image/*") },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                if (chosen) "Картинка выбрана · выбрать другую" else "Выбрать картинку",
-                color = sc.onSecondaryContainer, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        PillButton(if (chosen) "Далее" else "Пропустить", onNext)
-    }
-}
-
-@Composable
-private fun ThemeCard(title: String, text: String, glassLook: Boolean, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val sc = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(24.dp)
-    Column(
-        modifier.clip(shape).background(sc.surfaceContainerHigh)
-            .border(if (selected) 3.dp else 1.dp, if (selected) sc.primary else sc.outlineVariant, shape)
-            .clickable(onClick = onClick).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // макет: сетка значков в стиле темы
-        Box(
-            Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp))
-                .background(if (glassLook) Color(0xFF1B2B3C) else sc.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (r in 0..1) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (c in 0..1) {
-                        val i = r * 2 + c
-                        if (glassLook) Box(
-                            Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = .16f))
-                                .border(1.2.dp, Color.White.copy(alpha = .55f), RoundedCornerShape(14.dp)),
-                            contentAlignment = Alignment.Center
-                        ) { Box(Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF5AA7FF))) }
-                        else Box(
-                            Modifier.size(46.dp).clip(if (i % 2 == 0) CircleShape else RoundedCornerShape(16.dp))
-                                .background(listOf(sc.primaryContainer, sc.secondaryContainer, sc.tertiaryContainer, sc.primary)[i]),
-                            contentAlignment = Alignment.Center
-                        ) { Box(Modifier.size(16.dp).clip(CircleShape).background(sc.onPrimaryContainer.copy(alpha = .7f))) }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = sc.onSurface, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text(text, fontSize = 13.sp, color = sc.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 

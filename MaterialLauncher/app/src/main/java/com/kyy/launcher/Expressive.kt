@@ -460,7 +460,7 @@ fun DesktopExpressiveMenu(
                 onDismiss(); GhastlyStoreLauncher.open(ctx, GhastlyStoreLauncher.SECTION_ICONS)
             }
             Spacer(Modifier.height(2.dp))
-            DesktopMenuRow(Icons.Rounded.SettingsIcon, "Настройки", "Тема, сетка, анимации и стекло") {
+            DesktopMenuRow(Icons.Rounded.SettingsIcon, "Настройки", "Тема, сетка, анимации и значки") {
                 onDismiss(); onSettings()
             }
         }

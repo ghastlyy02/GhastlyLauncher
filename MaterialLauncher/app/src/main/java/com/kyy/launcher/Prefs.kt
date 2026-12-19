@@ -13,6 +13,14 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        // GhastlyLauncher — только чистый Google Pixel Material 3 Expressive:
+        // принудительно убираем унаследованные Liquid Glass и iOS-режимы даже из старых/импортированных настроек.
+        prefs.uiStyle = "material"
+        prefs.animStyle = "pixel"
+        prefs.iconStyle = "default"
+        prefs.qsbPlate = "solid"
+        prefs.lockClockStretch = 100
+        if (prefs.lockClockFont == "ios") prefs.lockClockFont = "theme"
         CustomFonts.init(this)
         ctx = applicationContext
         LayoutBackup.init(this)
@@ -65,7 +73,7 @@ class Prefs(ctx: Context) {
         // Старая настройка «светлые/тёмные» только затемняла стекло, поэтому сбрасываем её
         if (!sp.getBoolean("iconStyleV2", false)) {
             val e = sp.edit().putBoolean("iconStyleV2", true).putString("iconAppearance", "auto")
-            if (sp.getString("iconStyle", "clear") !in listOf("default", "dark", "clear", "tint")) e.putString("iconStyle", "clear")
+            if (sp.getString("iconStyle", "default") !in listOf("default", "dark", "clear", "tint")) e.putString("iconStyle", "default")
             e.apply()
         }
     }
@@ -97,7 +105,7 @@ class Prefs(ctx: Context) {
     var dockDim by StateProp(sp, "dockDim", 0)              // затемнение плашки дока, 0..100 %
     var dockBlur by StateProp(sp, "dockBlur", 0)            // размытие обоев под доком, 0..100 %
     // Liquid Glass дока (шейдер, Android 13+), те же ползунки, что у папок
-    var dockGlass by StateProp(sp, "dockGlass", true)           // Liquid Glass для дока (Android 13+)
+    var dockGlass by StateProp(sp, "dockGlass", false)          // устаревшее: Liquid Glass удалён, только матовый Pixel-док
     var dockWidth by StateProp(sp, "dockWidth", 100)           // ширина плашки дока, % от экрана
     var dockRadius by StateProp(sp, "dockRadius", 36)          // скругление плашки дока, dp
     var homeCols by StateProp(sp, "homeCols", 4)
@@ -113,9 +121,8 @@ class Prefs(ctx: Context) {
     var animCornerAuto by StateProp(sp, "animCornerAuto", true) // углы окна анимации запуска как у экрана телефона
     var animCorner by StateProp(sp, "animCorner", 32)       // свои углы окна анимации запуска, dp (когда animCornerAuto выключен)
     var animSpeed by StateProp(sp, "animSpeed", 100)        // 50..200 %, скорость пружины Pixel-анимации
-    // стиль анимации запуска: pixel / ios (искривление окна, iOS 27) / oneui (окно-капсула, как на Samsung One UI).
-    // Старая настройка animIos переносится: включённая становится "ios"
-    var animStyle by StateProp(sp, "animStyle", if (sp.getBoolean("animIos", false)) "ios" else "pixel")
+    // стиль анимации запуска: только чистый Google Pixel
+    var animStyle by StateProp(sp, "animStyle", "pixel")
     var animIconZoom by StateProp(sp, "animIconZoom", true)  // One UI: иконки и док слегка увеличиваются при открытии
     var animWallZoom by StateProp(sp, "animWallZoom", true)  // One UI: обои слегка «отъезжают» при открытии (Android 13+)
     var animWarp by StateProp(sp, "animWarp", 60)           // 0..100: насколько окно искривляется при открытии (как в iOS 27), 0 = обычная Pixel-анимация
@@ -136,7 +143,7 @@ class Prefs(ctx: Context) {
     var glassBend by StateProp(sp, "glassBend", 60)           // деформация (изгиб) у краёв, 0..100
     var glassRefractOn by StateProp(sp, "glassRefractOn", false) // отдельный тумблер: радужная рефракция
     var glassRefract by StateProp(sp, "glassRefract", 70)     // сила рефракции, 0..150
-    var iconStyle by StateProp(sp, "iconStyle", "clear")        // вид значков Liquid Glass (меню «Настроить»): default (обычные) / dark (тёмные плитки) / clear (стекло, родной цвет значка) / tint (стекло с оттенком)
+    var iconStyle by StateProp(sp, "iconStyle", "default")      // вид значков: только обычные Material You (default)
     var iconAppearance by StateProp(sp, "iconAppearance", "auto") // светлые / тёмные значки: light / dark / auto (по теме системы)
     var tintHue by StateProp(sp, "tintHue", 40)                 // оттенок значков, 0..360
     var tintSat by StateProp(sp, "tintSat", 65)                 // насыщенность оттенка, 0..100 %
@@ -144,7 +151,7 @@ class Prefs(ctx: Context) {
     var iconGlassColor by StateProp(sp, "iconGlassColor", "wall")   // цвет жидких иконок: wall — по картинке стекла, имя из Palette, mono_* или rgb:AARRGGBB
     var iconGlassTransp by StateProp(sp, "iconGlassTransp", 55) // прозрачность плитки иконки, 0..100 %
     var iconGlassLiquid by StateProp(sp, "iconGlassLiquid", 65) // насколько иконки «жидкие» относительно папок, 0..100 % (у папок 100)
-    var folderGlass by StateProp(sp, "folderGlass", true)           // Liquid Glass для папок; выключен: обычная плашка цвета темы
+    var folderGlass by StateProp(sp, "folderGlass", false)         // устаревшее: Liquid Glass удалён, только матовые Pixel-папки
     var folderBlur by StateProp(sp, "folderBlur", 60)          // размытие обоев под прозрачной папкой, 0..100 %
     // Liquid Glass папок (шейдер, Android 13+): одна настройка, сила рефракции
     // свой экран блокировки: показывается после обычной разблокировки
@@ -154,7 +161,7 @@ class Prefs(ctx: Context) {
     var lockClockScale by StateProp(sp, "lockClockScale", 100) // размер часов, 30..300 %
     var lockClockStyle by StateProp(sp, "lockClockStyle", "stack") // stack (столбиком, как на Pixel) / line
     var lockDate by StateProp(sp, "lockDate", true)
-    var lockClockStretch by StateProp(sp, "lockClockStretch", 100) // растяжение цифр по высоте, 100..300 % (как на iOS 26)
+    var lockClockStretch by StateProp(sp, "lockClockStretch", 100) // устаревшее растяжение iOS-шрифта; всегда 100
     var drawerOrder by StateProp(sp, "drawerOrder", "")      // свой порядок иконок в меню приложений: pkg|pkg|... (пусто = по алфавиту)
     var lockClockGap by StateProp(sp, "lockClockGap", 70)    // расстояние между часами и минутами столбиком, 30..110 %
     var lockClockFont by StateProp(sp, "lockClockFont", "theme") // шрифт часов: theme (как в приложении), id пресета из LockClockFonts или custom:файл

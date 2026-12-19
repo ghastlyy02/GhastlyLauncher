@@ -121,7 +121,6 @@ object LockClockFonts {
     val presets: List<ClockFont> by lazy {
         listOf(
             ClockFont("theme", "Жирный", null),
-            ClockFont("ios", "Растяжимый", null, "stretch"),
             ClockFont("thin", "Тонкий", tf("sans-serif-thin")),
             ClockFont("outline", "Контур", tf("sans-serif-black"), "outline"),
             ClockFont("dots", "Точки", null, "dots"),
