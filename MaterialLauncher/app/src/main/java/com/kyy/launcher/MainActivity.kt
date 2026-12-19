@@ -853,6 +853,14 @@ fun Home(a: MainActivity) {
         }
     }
 
+    // Google Pixel: при запуске приложения рабочий стол мягко уходит в глубину (1 -> 0.94)
+    // и слегка гаснет; при возврате пружинно возвращается на место с тем же мягким доводчиком.
+    val homeDepth by animateFloatAsState(
+        if (launches.any { !it.reverse }) 1f else 0f,
+        spring(dampingRatio = 0.72f, stiffness = 260f),
+        label = "homeDepth"
+    )
+
     CompositionLocalProvider(
         LocalEditRemove provides editRemove,
         LocalOpen provides open, LocalOpenTile provides openTile, LocalUnlock provides unlockFn,
@@ -867,6 +875,7 @@ fun Home(a: MainActivity) {
           // всё, кроме самой анимации запуска, лежит в одном слое: при включённой опции оно размывается
           Box(
             Modifier.fillMaxSize().graphicsLayer {
+                var zoomSc = 1f
                 if (blurOn || oneZoom) {
                     var m = 0f
                     for (ln in launches) m = maxOf(m, ln.p.value)
@@ -877,11 +886,16 @@ fun Home(a: MainActivity) {
                     }
                     if (oneZoom && m > 0f) {
                         // One UI: иконки при открытии слегка увеличиваются
-                        val sc = 1f + 0.035f * m
-                        scaleX = sc
-                        scaleY = sc
+                        zoomSc = 1f + 0.035f * m
                     }
                 }
+                val dep = homeDepth.coerceIn(0f, 1f)
+                val sc = zoomSc * (1f - 0.06f * dep)
+                if (abs(sc - 1f) > 0.0005f) {
+                    scaleX = sc
+                    scaleY = sc
+                }
+                if (dep > 0.001f) alpha = 1f - 0.14f * dep
             }
           ) {
             Column(
@@ -1184,14 +1198,17 @@ fun LaunchOverlay(l: Launch, all: List<Launch>, a: MainActivity, onDone: () -> U
                         alpha = (1f - t * 2.4f).coerceIn(0f, 1f)
                     } else if (warp > 0.01f) {
                         // значок остаётся маленьким внутри окна и быстро гаснет, не вырастая в огромную плитку
-                        val sc = 1f + t * 0.5f
+                        val pulse = sin(PI.toFloat() * t) * 0.08f
+                        val sc = 1f + t * 0.5f + pulse
                         scaleX = sc
                         scaleY = sc
                         translationX = (dm.widthPixels / 2f - l.rect.center.x) * t * 0.35f
                         translationY = (dm.heightPixels / 2f - l.rect.center.y) * t * 0.2f
                         alpha = (1f - t * 3f).coerceIn(0f, 1f)
                     } else {
-                    val sc = 1f + t * 2.2f
+                    // упругий импульс иконки в момент раскрытия окна
+                    val pulse = sin(PI.toFloat() * t) * 0.10f
+                    val sc = 1f + t * 2.2f + pulse
                     scaleX = sc
                     scaleY = sc
                     translationX = (dm.widthPixels / 2f - l.rect.center.x) * t

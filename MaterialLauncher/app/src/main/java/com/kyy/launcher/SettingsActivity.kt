@@ -486,6 +486,12 @@ private fun pageTitle(p: String) = when (p) {
     "anim" -> "Анимации"
     "lock" -> "Экран блокировки"
     "about" -> "О лаунчере"
+    "desktop" -> "Рабочий стол"
+    "decor" -> "Оформление"
+    "icons" -> "Иконки"
+    "widgets" -> "Виджеты и док"
+    "motion" -> "Жесты и физика"
+    "store" -> "GhastlyStore"
     else -> "Настройки"
 }
 
@@ -499,37 +505,46 @@ fun SettingsScreen(a: SettingsActivity) {
             transitionSpec = {
                 val fwd = targetState != "main"
                 val dir = if (fwd) 1 else -1
-                val enter = slideInHorizontally(tween(380, easing = Motion.EmphasizedDecelerate)) { dir * it / 6 } +
-                    fadeIn(tween(260, delayMillis = 60))
-                val exit = slideOutHorizontally(tween(260, easing = Motion.EmphasizedAccelerate)) { -dir * it / 10 } +
-                    fadeOut(tween(140))
+                val enter = slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 380f)) { dir * it / 5 } +
+                    fadeIn(tween(220))
+                val exit = slideOutHorizontally(tween(240, easing = Motion.EmphasizedAccelerate)) { -dir * it / 8 } +
+                    fadeOut(tween(150))
                 (enter togetherWith exit).using(SizeTransform(clip = false))
             },
             label = "page"
         ) { p ->
-            PageScaffold(
-                title = pageTitle(p),
-                onBack = if (p != "main") ({ page = "main" }) else ({ a.finish() }),
-                badge = p == "main"
-            ) {
-                when (p) {
-                    "colors" -> ColorsPage()
-                    "fonts" -> FontsPage()
-                    "ipack" -> IconsPage("pack")
-                    "ishape" -> IconsPage("shape")
-                    "icolor" -> IconsPage("color")
-                    "isize" -> IconsPage("size")
-                    "grid" -> HomeSettingsPage("grid")
-                    "dock" -> HomeSettingsPage("dock")
-                    "search" -> HomeSettingsPage("search")
-                    "effects" -> HomeSettingsPage("effects")
-                    "drawer" -> HomeSettingsPage("drawer")
-                    "reset" -> HomeSettingsPage("reset")
-                    "profiles" -> ProfilesPage()
-                    "anim" -> AnimPage()
-                    "lock" -> LockSettingsPage()
-                    "about" -> AboutPage()
-                    else -> MainPage(a) { page = it }
+            if (p == "main") {
+                SettingsHome(a) { page = it }
+            } else {
+                PageScaffold(
+                    title = pageTitle(p),
+                    onBack = { page = "main" }
+                ) {
+                    when (p) {
+                        "colors" -> ColorsPage()
+                        "fonts" -> FontsPage()
+                        "ipack" -> IconsPage("pack")
+                        "ishape" -> IconsPage("shape")
+                        "icolor" -> IconsPage("color")
+                        "isize" -> IconsPage("size")
+                        "grid" -> HomeSettingsPage("grid")
+                        "dock" -> HomeSettingsPage("dock")
+                        "search" -> HomeSettingsPage("search")
+                        "effects" -> HomeSettingsPage("effects")
+                        "drawer" -> HomeSettingsPage("drawer")
+                        "reset" -> HomeSettingsPage("reset")
+                        "profiles" -> ProfilesPage()
+                        "anim" -> AnimPage()
+                        "lock" -> LockSettingsPage()
+                        "desktop" -> DesktopCubePage()
+                        "decor" -> DecorCubePage()
+                        "icons" -> IconsCubePage()
+                        "widgets" -> WidgetsDockCubePage()
+                        "motion" -> MotionCubePage()
+                        "store" -> StoreCubePage()
+                        "about" -> AboutCubePage()
+                        else -> AboutPage()
+                    }
                 }
             }
         }
@@ -809,7 +824,7 @@ fun FontsPage() {
 }
 
 @Composable
-fun IconsPage(part: String) {
+fun IconsPage(part: String, preview: Boolean = true) {
     val ctx = LocalContext.current
     val packs = remember { IconPacks.list(ctx) }
     var drawShape by remember { mutableStateOf(false) }
@@ -833,7 +848,7 @@ fun IconsPage(part: String) {
             pickColor = false
         }
     }
-    SettingsPreview()
+    if (preview) SettingsPreview()
     if (part == "pack") {
     Section("Пакет значков")
     SettingsGroup {
