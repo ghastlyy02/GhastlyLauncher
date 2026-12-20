@@ -604,14 +604,22 @@ fun Home(a: MainActivity) {
     val oneZoom = oneUiOn && prefs.animIconZoom
     val wallZoom = oneUiOn && prefs.animWallZoom && Build.VERSION.SDK_INT >= 33
     var drawer by remember { mutableStateOf(false) }
-    // Плавное выдвижение/опускание меню приложений: 0 — открыто, closedOffset — полностью скрыто
-    val drawerOffset = remember { Animatable(1f) }
-    val closedOffset = 1f
+    val isDrawerOpen = drawer
+    // Плавное выдвижение/опускание меню приложений: 0 — открыто, closedOffsetY — полностью скрыто за экраном с запасом
+    val screenHeightPx = LocalContext.current.resources.displayMetrics.heightPixels.toFloat()
+    val closedOffsetY = screenHeightPx + 100f
+    val drawerOffset = remember { Animatable(closedOffsetY) }
     val drawerScope = rememberCoroutineScope()
     val drawerJob = remember { arrayOfNulls<Job>(1) }
-    val drawerScreenH = LocalContext.current.resources.displayMetrics.heightPixels.toFloat()
     var drawerDragging by remember { mutableStateOf(false) }
     var drawerDrag by remember { mutableStateOf<Float?>(null) }
+    // Прогресс открытия меню: при <= 0.001f шторка не отрисовывается вообще
+    val drawerVisible by remember {
+        derivedStateOf {
+            drawer && ((closedOffsetY - (drawerDrag ?: drawerOffset.value)) / closedOffsetY) > 0.001f
+        }
+    }
+    val drawerSpring = spring<Float>(dampingRatio = 0.78f, stiffness = 300f)
     val openDrawer: () -> Unit = {
         drawerDragging = false
         drawer = true
@@ -621,8 +629,10 @@ fun Home(a: MainActivity) {
             if (start != null) {
                 drawerOffset.snapTo(start)
                 drawerDrag = null
+            } else if (drawerOffset.value >= closedOffsetY - 0.001f) {
+                drawerOffset.snapTo(screenHeightPx)
             }
-            drawerOffset.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 300f))
+            drawerOffset.animateTo(0f, drawerSpring)
         }
     }
     val closeDrawer: () -> Unit = {
@@ -634,7 +644,7 @@ fun Home(a: MainActivity) {
                 drawerOffset.snapTo(start)
                 drawerDrag = null
             }
-            drawerOffset.animateTo(closedOffset, spring(dampingRatio = 0.75f, stiffness = 300f))
+            drawerOffset.animateTo(closedOffsetY, drawerSpring)
             drawer = false
         }
     }
@@ -668,10 +678,10 @@ fun Home(a: MainActivity) {
     }
     // Внешнее закрытие меню (жест «домой» и т. п.) — возвращаем смещение в исходное положение
     LaunchedEffect(drawer) {
-        if (!drawer && drawerOffset.value < closedOffset) {
+        if (!drawer && drawerOffset.value < closedOffsetY) {
             drawerJob[0]?.cancel()
             drawerDrag = null
-            drawerOffset.snapTo(closedOffset)
+            drawerOffset.snapTo(closedOffsetY)
         }
     }
     // Прервать запуск: рисуем закрытие от текущего кадра, приложение не запускаем (или, если уже
@@ -750,7 +760,7 @@ fun Home(a: MainActivity) {
         // чистый главный экран (!drawer && !isSettingsOpen): жест «Назад» полностью игнорируется, иконки не исчезают
     }
     // Меню «Приложения» открыто: плавно опускаем его вниз на пружине и только потом закрываем
-    BackHandler(enabled = drawer) { closeDrawer() }
+    BackHandler(enabled = isDrawerOpen) { closeDrawer() }
     // пока идёт приветствие, «назад» его не закрывает
     BackHandler(!prefs.welcomeDone) {}
     LaunchedEffect(apps) {
@@ -888,7 +898,7 @@ fun Home(a: MainActivity) {
                                     drawer = true
                                 }
                                 // меню поднимается вслед за пальцем с первого пикселя движения вверх
-                                drawerDrag = (1f + dy / drawerScreenH).coerceIn(0f, 1f)
+                                drawerDrag = (screenHeightPx + dy).coerceIn(0f, closedOffsetY)
                             }
                         },
                         onUpCancel = { if (drawerDragging) closeDrawer() }
@@ -903,10 +913,11 @@ fun Home(a: MainActivity) {
                 Spacer(Modifier.height(6.dp))
             }
 
-            if (drawer) {
+            // Прогресс открытия меню <= 0.001 — шторка не отрисовывается вообще, ни один пиксель не торчит снизу
+            if (drawerVisible) {
                 Box(
                     Modifier.fillMaxSize().graphicsLayer {
-                        translationY = (drawerDrag ?: drawerOffset.value).coerceIn(0f, 1f) * drawerScreenH
+                        translationY = drawerDrag ?: drawerOffset.value
                     }
                 ) {
                     Drawer(a, apps, { closeDrawer() }, menuFor)
