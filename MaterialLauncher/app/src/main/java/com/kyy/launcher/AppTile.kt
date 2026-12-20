@@ -29,12 +29,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 
 /** Средний цвет по краю картинки иконки (прозрачные пиксели не считаем): им заливается растянутая плитка. */
 private fun edgeColor(bmp: ImageBitmap): Color? = runCatching {
@@ -90,8 +88,6 @@ fun AppTile(app: AppInfo, labels: Boolean, iconSize: Int, modifier: Modifier = M
 fun AppTileItem(app: AppInfo, labels: Boolean, iconSize: Int, hidden: Boolean, interactive: Boolean) {
     val open = LocalOpenTile.current
     val launchPkg = LocalLaunchPkg.current
-    val landing = LocalLanding.current
-    val dens = LocalDensity.current
     var rect by remember { mutableStateOf<Rect?>(null) }
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
@@ -103,18 +99,8 @@ fun AppTileItem(app: AppInfo, labels: Boolean, iconSize: Int, hidden: Boolean, i
         Modifier.fillMaxSize().padding(4.dp)
             .onGloballyPositioned { rect = it.boundsInWindow() }
             .graphicsLayer {
-                var k = pressScale
-                var ty = 0f
-                val p = landing()
-                if (p < 0.9995f) {
-                    val row = ((rect?.top ?: 0f) / (dens.density * 82f)).roundToInt()
-                    ty = landingOffsetYPx(p, row, dens.density)
-                    rotationZ = landingRotationZ(p)
-                    k *= landingScale(p, row)
-                }
-                translationY = ty
-                scaleX = k
-                scaleY = k
+                scaleX = pressScale
+                scaleY = pressScale
                 if (hidden || launchPkg(app.pkg, rect)) alpha = 0f
             }
             .then(

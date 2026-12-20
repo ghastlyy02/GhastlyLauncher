@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -53,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 // ───────────────────────── модель папок ─────────────────────────
 // Папка = элемент главного экрана с pkg "folder:<id>" (позиция и размер — как у иконки, см. HomeGrid.kt)
@@ -270,25 +268,12 @@ private fun fitGrid(aw: Float, ah: Float, gap: Float, want: Int): Triple<Int, In
 private fun MiniApp(app: AppInfo, m: Int, interactive: Boolean) {
     val open = LocalOpen.current
     val launchPkg = LocalLaunchPkg.current
-    val landing = LocalLanding.current
-    val dens = LocalDensity.current
     var rect by remember { mutableStateOf<Rect?>(null) }
     val src = remember { MutableInteractionSource() }
     Box(
         Modifier.size(m.dp)
             .onGloballyPositioned { rect = it.boundsInWindow() }
             .graphicsLayer {
-                var k = 1f
-                var ty = 0f
-                val p = landing()
-                if (p < 0.9995f) {
-                    val row = ((rect?.top ?: 0f) / (dens.density * 82f)).roundToInt()
-                    ty = landingOffsetYPx(p, row, dens.density)
-                    k = landingScale(p, row)
-                }
-                translationY = ty
-                scaleX = k
-                scaleY = k
                 if (launchPkg(app.pkg, rect)) alpha = 0f
             }
             .then(
@@ -382,8 +367,6 @@ fun FolderView(
     val apps = f.pkgs.mapNotNull { byPkg[it] }
     val name = f.name.ifBlank { "Папка" }
     val on = folderOn(s.secondaryContainer, s.onSecondaryContainer)
-    val landing = LocalLanding.current
-    val dens = LocalDensity.current
     var rect by remember { mutableStateOf<Rect?>(null) }
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
@@ -407,18 +390,6 @@ fun FolderView(
         Modifier.fillMaxSize()
             .onGloballyPositioned { rect = it.boundsInWindow() }
             .graphicsLayer {
-                var k = 1f
-                var ty = 0f
-                val p = landing()
-                if (p < 0.9995f) {
-                    val row = ((rect?.top ?: 0f) / (dens.density * 82f)).roundToInt()
-                    ty = landingOffsetYPx(p, row, dens.density)
-                    k = landingScale(p, row)
-                }
-                translationY = ty
-                rotationZ = landingRotationZ(p)
-                scaleX = k
-                scaleY = k
                 if (hidden) alpha = 0f
             }
     ) {
