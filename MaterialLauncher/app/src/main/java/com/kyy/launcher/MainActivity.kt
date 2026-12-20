@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.view.RoundedCorner
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -106,6 +107,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -492,7 +494,10 @@ fun defaultDock(ctx: Context, apps: List<AppInfo>): String {
     }.filter { it in known }.distinct().joinToString("|")
 }
 
-fun Modifier.homeGestures(onLong: (Offset) -> Unit, onUp: () -> Unit, onPinch: () -> Unit, onDown: () -> Unit = {}): Modifier =
+fun Modifier.homeGestures(
+    onLong: (Offset) -> Unit, onUp: () -> Unit, onPinch: () -> Unit, onDown: () -> Unit = {},
+    onUpDrag: ((Float) -> Unit)? = null, onUpCancel: (() -> Unit)? = null
+): Modifier =
     this.pointerInput(Unit) { detectTapGestures(onLongPress = { onLong(it) }) }
         .pointerInput(Unit) {
             // Свайп вверх: смотрим на касания в финальном проходе (после детей), чтобы не мешать переносу иконок,
@@ -507,6 +512,8 @@ fun Modifier.homeGestures(onLong: (Offset) -> Unit, onUp: () -> Unit, onPinch: (
                 var dy = 0f
                 var start = 0f
                 var done = false
+                var draggedUp = false
+                var upFired = false
                 do {
                     val ev = awaitPointerEvent(PointerEventPass.Final)
                     val pr = ev.changes.filter { it.pressed }
@@ -522,7 +529,12 @@ fun Modifier.homeGestures(onLong: (Offset) -> Unit, onUp: () -> Unit, onPinch: (
                                 val pc = c.positionChange()
                                 dx += pc.x
                                 dy += pc.y
-                                if (dy < -dist && abs(dy) > abs(dx) * 1.2f) { done = true; onUp() }
+                                // Меню приложений подхватывается пальцем с первого же пикселя движения вверх
+                                if (onUpDrag != null && dy < 0f && abs(dy) > abs(dx)) {
+                                    draggedUp = true
+                                    onUpDrag(dy)
+                                }
+                                if (dy < -dist && abs(dy) > abs(dx) * 1.2f) { done = true; upFired = true; onUp() }
                                 else if (dy > dist && abs(dy) > abs(dx) * 1.2f) { done = true; onDown() }
                             }
                         }
@@ -530,9 +542,10 @@ fun Modifier.homeGestures(onLong: (Offset) -> Unit, onUp: () -> Unit, onPinch: (
                 } while (ev.changes.any { it.pressed })
                 if (!done) {
                     val vy = tracker.calculateVelocity().y
-                    if (dy < -flingDist && abs(dy) > abs(dx) * 1.2f && -vy > flingV) onUp()
+                    if (dy < -flingDist && abs(dy) > abs(dx) * 1.2f && -vy > flingV) { upFired = true; onUp() }
                     else if (dy > flingDist && abs(dy) > abs(dx) * 1.2f && vy > flingV) onDown()
                 }
+                if (draggedUp && !upFired) onUpCancel?.invoke()
             }
         }
 
@@ -591,6 +604,40 @@ fun Home(a: MainActivity) {
     val oneZoom = oneUiOn && prefs.animIconZoom
     val wallZoom = oneUiOn && prefs.animWallZoom && Build.VERSION.SDK_INT >= 33
     var drawer by remember { mutableStateOf(false) }
+    // Плавное выдвижение/опускание меню приложений: 0 — открыто, closedOffset — полностью скрыто
+    val drawerOffset = remember { Animatable(1f) }
+    val closedOffset = 1f
+    val drawerScope = rememberCoroutineScope()
+    val drawerJob = remember { arrayOfNulls<Job>(1) }
+    val drawerScreenH = LocalContext.current.resources.displayMetrics.heightPixels.toFloat()
+    var drawerDragging by remember { mutableStateOf(false) }
+    var drawerDrag by remember { mutableStateOf<Float?>(null) }
+    val openDrawer: () -> Unit = {
+        drawerDragging = false
+        drawer = true
+        val start = drawerDrag
+        drawerJob[0]?.cancel()
+        drawerJob[0] = drawerScope.launch {
+            if (start != null) {
+                drawerOffset.snapTo(start)
+                drawerDrag = null
+            }
+            drawerOffset.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 300f))
+        }
+    }
+    val closeDrawer: () -> Unit = {
+        drawerDragging = false
+        val start = drawerDrag
+        drawerJob[0]?.cancel()
+        drawerJob[0] = drawerScope.launch {
+            if (start != null) {
+                drawerOffset.snapTo(start)
+                drawerDrag = null
+            }
+            drawerOffset.animateTo(closedOffset, spring(dampingRatio = 0.75f, stiffness = 300f))
+            drawer = false
+        }
+    }
     var popup by remember { mutableStateOf<Offset?>(null) }
     var picker by remember { mutableStateOf(false) }
     var wallpapers by remember { mutableStateOf(false) }
@@ -604,12 +651,27 @@ fun Home(a: MainActivity) {
     var openFolder by remember { mutableStateOf<String?>(null) }   // id открытой папки
     val launches = remember { mutableStateListOf<Launch>() }
     val seqCounter = remember { intArrayOf(0) }
-    // Защита от спам-тапов: пока идёт запуск, повторный тап игнорируется (сброс в ON_RESUME или через 650 мс)
+    // Защита от спам-тапов: пока идёт запуск, повторный тап игнорируется (сброс в ON_RESUME или через 700 мс)
     var isLaunching by remember { mutableStateOf(false) }
     LaunchedEffect(isLaunching) {
         if (isLaunching) {
-            delay(650)
+            delay(700)
             isLaunching = false
+        }
+    }
+    DisposableEffect(a) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) isLaunching = false
+        }
+        a.lifecycle.addObserver(observer)
+        onDispose { a.lifecycle.removeObserver(observer) }
+    }
+    // Внешнее закрытие меню (жест «домой» и т. п.) — возвращаем смещение в исходное положение
+    LaunchedEffect(drawer) {
+        if (!drawer && drawerOffset.value < closedOffset) {
+            drawerJob[0]?.cancel()
+            drawerDrag = null
+            drawerOffset.snapTo(closedOffset)
         }
     }
     // Прервать запуск: рисуем закрытие от текущего кадра, приложение не запускаем (или, если уже
@@ -682,11 +744,13 @@ fun Home(a: MainActivity) {
         else if (customize) customize = false
         else if (EditMode.on && !drawer && popup == null && !picker && !wallpapers) EditMode.on = false
         else if (diy && !drawer && popup == null && !picker && !wallpapers) diy = false
-        else if (drawer || popup != null || picker || wallpapers) {
-            drawer = false; popup = null; picker = false; wallpapers = false; homeMenu = null
+        else if (popup != null || picker || wallpapers) {
+            popup = null; picker = false; wallpapers = false; homeMenu = null
         }
-        // чистый главный экран: жест «Назад» полностью игнорируется, иконки не исчезают
+        // чистый главный экран (!drawer && !isSettingsOpen): жест «Назад» полностью игнорируется, иконки не исчезают
     }
+    // Меню «Приложения» открыто: плавно опускаем его вниз на пружине и только потом закрываем
+    BackHandler(enabled = drawer) { closeDrawer() }
     // пока идёт приветствие, «назад» его не закрывает
     BackHandler(!prefs.welcomeDone) {}
     LaunchedEffect(apps) {
@@ -812,9 +876,22 @@ fun Home(a: MainActivity) {
                                 if (glassUi()) EditMode.on = true else homeMenu = it
                             }
                         },
-                        onUp = { if (a.editWidget.intValue == NO_WIDGET && !diy && !EditMode.on && prefs.drawerEnabled) drawer = true },
+                        onUp = { if (a.editWidget.intValue == NO_WIDGET && !diy && !EditMode.on && prefs.drawerEnabled) openDrawer() },
                         onPinch = { if (glassUi() && a.editWidget.intValue == NO_WIDGET && !diy) EditMode.on = true },
-                        onDown = { if (a.editWidget.intValue == NO_WIDGET && !diy && !EditMode.on && openFolder == null) a.expandNotificationShade() }
+                        onDown = { if (a.editWidget.intValue == NO_WIDGET && !diy && !EditMode.on && openFolder == null) a.expandNotificationShade() },
+                        onUpDrag = { dy ->
+                            if (a.editWidget.intValue == NO_WIDGET && !diy && !EditMode.on && openFolder == null && prefs.drawerEnabled && (!drawer || drawerDragging)) {
+                                if (!drawerDragging) {
+                                    drawerDragging = true
+                                    drawerJob[0]?.cancel()
+                                    drawerJob[0] = null
+                                    drawer = true
+                                }
+                                // меню поднимается вслед за пальцем с первого пикселя движения вверх
+                                drawerDrag = (1f + dy / drawerScreenH).coerceIn(0f, 1f)
+                            }
+                        },
+                        onUpCancel = { if (drawerDragging) closeDrawer() }
                     )
                     .systemBarsPadding()
             ) {
@@ -826,18 +903,14 @@ fun Home(a: MainActivity) {
                 Spacer(Modifier.height(6.dp))
             }
 
-            AnimatedVisibility(
-                drawer,
-                enter = if (prefs.animsEnabled)
-                    slideInVertically(spring(dampingRatio = 0.68f, stiffness = 250f)) { it } +
-                        fadeIn(tween((200 / animSp).toInt().coerceAtLeast(60)))
-                else EnterTransition.None,
-                exit = if (prefs.animsEnabled)
-                    slideOutVertically(spring(dampingRatio = 0.68f, stiffness = 250f)) { it } +
-                        fadeOut(tween((200 / animSp).toInt().coerceAtLeast(60)))
-                else ExitTransition.None
-            ) {
-                Drawer(a, apps, { drawer = false }, menuFor)
+            if (drawer) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        translationY = (drawerDrag ?: drawerOffset.value).coerceIn(0f, 1f) * drawerScreenH
+                    }
+                ) {
+                    Drawer(a, apps, { closeDrawer() }, menuFor)
+                }
             }
 
             openFolder?.let { id ->

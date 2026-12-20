@@ -145,7 +145,6 @@ fun Drawer(
                                 onDragStart = { scope.launch { closeSettle.snapTo(0f) } },
                                 onDragEnd = {
                                     if (closeDrag > threshold) {
-                                        closeDrag = 0f
                                         onClose()
                                     } else {
                                         scope.launch {
